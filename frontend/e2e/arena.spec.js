@@ -26,23 +26,8 @@ test("a prompt streams both answers and lands on the global card", async ({ page
   await expect(board).not.toContainText("idempotency")
 })
 
-test("a short prompt is rejected before a provider call", async ({ page }) => {
-  await page.route("**/api/battle/stream", async (route) => {
-    await route.fulfill({
-      status: 400,
-      contentType: "application/json",
-      body: JSON.stringify({ error: "problem must be a non-empty string", code: "INVALID_PROMPT" }),
-    })
-  })
-  await page.route("**/api/invoke", async (route) => {
-    await route.fulfill({
-      status: 400,
-      contentType: "application/json",
-      body: JSON.stringify({ error: "problem must be a non-empty string", code: "INVALID_PROMPT" }),
-    })
-  })
-
+test("a whitespace prompt cannot be sent", async ({ page }) => {
   await page.goto("/")
-  await page.getByTestId("composer-input").fill(" ")
+  await page.getByTestId("composer-input").fill("   ")
   await expect(page.getByTestId("send-battle")).toBeDisabled()
 })
