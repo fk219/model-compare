@@ -28,10 +28,17 @@ const PrivacyPage = () => (
     <section className="legal-section" aria-labelledby="privacy-server">
       <h2 id="privacy-server">What is stored on the server</h2>
       <p>
-        There is no database and there are no user accounts. The API does not keep a server-side
-        history of prompts, answers, or reports.
+        Finished battles are stored in a MongoDB Atlas database so the global card can show
+        standings across visitors. There are no user accounts and no email addresses. A stored
+        battle contains the prompt, both answers, the model labels, the judge scores and reasoning,
+        latency and token counts, and a timestamp. It does not contain your IP address.
       </p>
-      <p>Two things live in the API process memory while it runs:</p>
+      <p>
+        The public card shows aggregate standings plus recent bout metadata: model labels, scores,
+        winner, latency, and time. Prompt text and full answers are never returned by the public
+        history endpoints. The stored prompt is used internally for the judge evaluation report.
+      </p>
+      <p>Two things live only in the API process memory while it runs:</p>
       <ul>
         <li>
           A response cache of up to 100 entries for 30 minutes, keyed by the trimmed prompt and
@@ -42,13 +49,14 @@ const PrivacyPage = () => (
         </li>
       </ul>
       <p>
-        Both are process-local. They are cleared when the API restarts or redeploys and are not
-        shared between instances.
+        The cache and counters are process-local. They are cleared when the API restarts or
+        redeploys and are not shared between instances. Battle records expire after 180 days
+        through a MongoDB TTL index; Atlas may remove them on its next cleanup pass.
       </p>
       <p>
-        Render and Vercel may keep standard infrastructure logs, such as IP address, user agent,
-        timestamp, and request path, under their own policies. ModelCompare does not use those logs
-        to build user profiles.
+        Render, Vercel, and MongoDB Atlas may keep standard infrastructure logs, such as IP address,
+        user agent, timestamp, and request path, under their own policies. ModelCompare does not use
+        those logs to build user profiles.
       </p>
     </section>
 
@@ -90,6 +98,7 @@ const PrivacyPage = () => (
       <ul>
         <li>Vercel: serves the web app and runs Web Analytics.</li>
         <li>Render: hosts the API.</li>
+        <li>MongoDB Atlas: stores finished battle records for the global card and judge evaluation.</li>
         <li>OpenRouter: routes fighter and judge calls to the selected models.</li>
         <li>
           Model providers: OpenAI, Anthropic, Google, Meta, Mistral AI, and DeepSeek operate the
@@ -109,9 +118,10 @@ const PrivacyPage = () => (
       <h2 id="privacy-retention">Retention</h2>
       <ul>
         <li>localStorage: until you clear it in your browser.</li>
+        <li>Stored battles: 180 days, then removed by a MongoDB TTL index.</li>
         <li>Response cache: up to 30 minutes.</li>
         <li>Rate-limit counters: until the API process restarts.</li>
-        <li>Server-side report archive: none. There is no database.</li>
+        <li>Public card: only aggregate standings and bout metadata; no prompt text.</li>
         <li>Provider logs: kept by each provider under its own policy.</li>
       </ul>
     </section>
@@ -125,8 +135,9 @@ const PrivacyPage = () => (
         <li>Treat a share link as public to anyone who receives it.</li>
       </ul>
       <p>
-        You can use ModelCompare without creating an account. There is nothing to delete
-        server-side because no account or database record exists.
+        You can use ModelCompare without creating an account. There is no account to delete. If you
+        need a specific battle removed before the 180-day expiry, email the address below with the
+        approximate time and prompt; there is no public lookup by prompt.
       </p>
     </section>
 

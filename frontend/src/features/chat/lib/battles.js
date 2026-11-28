@@ -177,6 +177,21 @@ export const describeBattleError = (error) => {
   const status = error?.response?.status
   const payload = error?.response?.data
 
+  if (error?.code === "PROVIDER_CIRCUIT_OPEN") {
+    const retryAfter = Number(error.retryAfter)
+    return Number.isFinite(retryAfter) && retryAfter > 0
+      ? `A model provider is cooling down. Try again in ${Math.ceil(retryAfter)}s.`
+      : "A model provider is cooling down. Try again shortly."
+  }
+
+  if (error?.code === "TIMEOUT") {
+    return "The bout timed out. The models took too long, so try a shorter prompt."
+  }
+
+  if (error?.code === "INVALID_PROMPT" || error?.code === "PROMPT_TOO_LONG") {
+    return error.message
+  }
+
   if (status === 429) {
     const retryAfter = Number(payload?.retryAfter)
     const wait = Number.isFinite(retryAfter) && retryAfter > 0 ? `${Math.ceil(retryAfter)}s` : "a moment"
@@ -193,6 +208,9 @@ export const describeBattleError = (error) => {
   }
 
   if (status >= 500) return "The arena server hit a snag. Try again in a moment."
-  if (!error?.response) return "Couldn't reach the arena. Check your connection and try again."
+  if (!error?.response) {
+    if (error?.message && error.message !== "Failed to fetch") return error.message
+    return "Couldn't reach the arena. Check your connection and try again."
+  }
   return "The battle couldn't start. Try again."
 }

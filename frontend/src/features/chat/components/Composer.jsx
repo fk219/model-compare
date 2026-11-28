@@ -90,10 +90,12 @@ const Composer = ({
             className="composer__input"
             maxLength={MAX_PROMPT_LENGTH}
             aria-describedby="composer-hint"
+            data-testid="composer-input"
           />
           <button
             type="submit"
             className="send-btn"
+            data-testid="send-battle"
             disabled={loading || !value.trim() || sameModel}
             aria-label={
               sameModel
@@ -119,7 +121,7 @@ const Composer = ({
             ) : null}
           </span>
           <span className="composer__meta">
-            <span className="composer__note">Bouts stay on this device</span>
+            <span className="composer__note">Fight card stays on this device</span>
             <LegalLinks />
           </span>
         </div>

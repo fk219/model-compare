@@ -1,7 +1,10 @@
 import axios from "axios"
 
+const rawBase = import.meta.env.VITE_API_URL || "https://model-compare-api.onrender.com"
+export const API_BASE = rawBase.replace(/\/+$/, "")
+
 const api = axios.create({
-  baseURL: import.meta.env.VITE_API_URL || "https://model-compare-api.onrender.com",
+  baseURL: API_BASE,
   withCredentials: true,
 })
 
@@ -18,6 +21,121 @@ const startBattle = async (problem, modelA, modelB) => {
 export const fetchModels = async () => {
   const response = await api.get("/api/models")
   return response.data
+}
+
+export const fetchLeaderboard = async () => {
+  const response = await api.get("/api/leaderboard")
+  return response.data
+}
+
+export const fetchRecentBattles = async (limit = 6) => {
+  const response = await api.get("/api/battles", { params: { limit } })
+  return response.data
+}
+
+const readError = async (response) => {
+  const data = await response.json().catch(() => ({}))
+  const error = new Error(data.error || "The battle stream failed.")
+  error.code = data.code
+  error.retryAfter = data.retryAfter
+  return error
+}
+
+/**
+ * POST-based SSE. Events are start, token, corner, judge, done, and error.
+ * The promise resolves with the done payload, so callers get the same shape as
+ * the non-streaming endpoint plus the live hooks.
+ */
+export const streamBattle = async (problem, modelA, modelB, handlers = {}) => {
+  const response = await fetch(`${API_BASE}/api/battle/stream`, {
+    method: "POST",
+    credentials: "include",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ problem, modelA, modelB }),
+  })
+
+  if (!response.ok) throw await readError(response)
+  if (!response.body) throw new Error("Streaming is not supported by this browser.")
+
+  const reader = response.body.getReader()
+  const decoder = new TextDecoder()
+  let buffer = ""
+  let settled = false
+
+  return new Promise((resolve, reject) => {
+    const dispatch = (event, data) => {
+      if (event === "start") {
+        handlers.onStart?.(data)
+      } else if (event === "token") {
+        handlers.onToken?.(data)
+      } else if (event === "corner") {
+        handlers.onCorner?.(data)
+      } else if (event === "judge") {
+        handlers.onJudge?.(data)
+      } else if (event === "done") {
+        settled = true
+        resolve(data)
+      } else if (event === "error") {
+        settled = true
+        const error = new Error(data.error || "The battle stream failed.")
+        error.code = data.code
+        error.retryAfter = data.retryAfter
+        reject(error)
+      }
+    }
+
+    const drain = () => {
+      const chunks = buffer.split(/\r?\n\r?\n/)
+      buffer = chunks.pop() ?? ""
+
+      for (const chunk of chunks) {
+        let event = "message"
+        const dataLines = []
+
+        for (const line of chunk.split(/\r?\n/)) {
+          if (line.startsWith(":")) continue
+          if (line.startsWith("event:")) event = line.slice(6).trim()
+          if (line.startsWith("data:")) dataLines.push(line.slice(5).trim())
+        }
+
+        if (dataLines.length === 0) continue
+
+        try {
+          dispatch(event, JSON.parse(dataLines.join("\n")))
+        } catch {
+          // Ignore a malformed frame; the server sends JSON for every event.
+        }
+
+        if (settled) return
+      }
+    }
+
+    const pump = async () => {
+      try {
+        while (!settled) {
+          const { done, value } = await reader.read()
+          if (done) break
+          buffer += decoder.decode(value, { stream: true })
+          drain()
+        }
+
+        buffer += decoder.decode()
+        drain()
+
+        if (!settled) {
+          settled = true
+          reject(new Error("The stream ended before the judge returned a verdict."))
+        }
+      } catch (error) {
+        if (!settled) {
+          settled = true
+          reject(error)
+        }
+      }
+    }
+
+    pump()
+  })
 }
 
 export default startBattle

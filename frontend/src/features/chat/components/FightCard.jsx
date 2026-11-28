@@ -129,7 +129,7 @@ const FightCard = ({
             +
           </span>
         </button>
-        <p className="rail__note">Bouts stay on this device</p>
+        <p className="rail__note">Fight card stays on this device</p>
         <div className="rail__legal">
           <LegalLinks />
         </div>

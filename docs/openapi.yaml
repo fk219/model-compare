@@ -1,0 +1,291 @@
+openapi: 3.0.3
+info:
+  title: ModelCompare API
+  version: 1.1.0
+  description: Head-to-head model battles, a fixed judge, persisted bouts, and a global card.
+servers:
+  - url: https://model-compare-api.onrender.com
+  - url: http://localhost:3000
+paths:
+  /health:
+    get:
+      summary: Liveness probe
+      responses:
+        "200":
+          description: Process is up
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean }
+                  uptime: { type: integer }
+  /health/ready:
+    get:
+      summary: Readiness probe with a store ping
+      responses:
+        "200":
+          description: Ready, possibly with a degraded memory store
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean }
+                  database: { type: string, enum: [up, memory, down] }
+                  store: { type: string, enum: [mongodb, memory] }
+                  degraded: { type: boolean }
+                  latencyMs: { type: integer }
+        "503":
+          description: Configured database is down
+  /api/models:
+    get:
+      summary: Catalog, active mode, and judge
+      responses:
+        "200":
+          description: Models and defaults
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  mode: { type: string, enum: [openrouter, fallback] }
+                  arena: { type: string, enum: [openrouter, fallback, mock] }
+                  judge: { type: string }
+                  notice: { type: string }
+                  models:
+                    type: array
+                    items: { $ref: "#/components/schemas/Model" }
+                  defaultPair:
+                    type: object
+                    properties:
+                      modelA: { type: string }
+                      modelB: { type: string }
+  /api/invoke:
+    post:
+      summary: Run one battle and persist it
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BattleRequest" }
+      responses:
+        "200":
+          description: Completed battle
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  cached: { type: boolean }
+                  persisted: { type: boolean }
+                  battleId: { type: string, format: uuid }
+                  result: { $ref: "#/components/schemas/BattleResult" }
+                  metrics: { $ref: "#/components/schemas/BattleMetrics" }
+        "400":
+          description: Invalid prompt or JSON
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "429":
+          description: Per-IP rate limit
+        "503":
+          description: Provider circuit open
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "504":
+          description: Battle exceeded 60 seconds
+  /api/battle/stream:
+    post:
+      summary: Run one battle with server-sent token events
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BattleRequest" }
+      responses:
+        "200":
+          description: |
+            text/event-stream. Events: start, token, corner, judge, done, error.
+            Each data line is JSON. A cached battle emits start then done.
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        "400":
+          description: Invalid prompt or JSON
+        "429":
+          description: Per-IP rate limit
+  /api/leaderboard:
+    get:
+      summary: Aggregate standings from stored battles
+      responses:
+        "200":
+          description: Standings and totals
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Leaderboard" }
+  /api/battles:
+    get:
+      summary: Recent bout metadata without prompts or answers
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 30, default: 8 }
+      responses:
+        "200":
+          description: Recent battles
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  battles:
+                    type: array
+                    items: { $ref: "#/components/schemas/BattleSummary" }
+  /api/metrics:
+    get:
+      summary: Operational metrics, breaker state, and battle summary
+      responses:
+        "200":
+          description: Metrics
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  uptimeSeconds: { type: integer }
+                  mode: { type: string }
+                  store: { type: string, enum: [mongodb, memory] }
+                  judgeModel: { type: string }
+                  cache:
+                    type: object
+                    properties:
+                      entries: { type: integer }
+                      maxEntries: { type: integer }
+                      ttlMs: { type: integer }
+                  circuits:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        key: { type: string }
+                        state: { type: string, enum: [closed, open, half-open] }
+                        failures: { type: integer }
+                        openedAt: { type: string, nullable: true }
+                  summary: { $ref: "#/components/schemas/StoreSummary" }
+components:
+  schemas:
+    Model:
+      type: object
+      required: [id, label, provider]
+      properties:
+        id: { type: string }
+        label: { type: string }
+        provider: { type: string }
+    BattleRequest:
+      type: object
+      required: [problem]
+      properties:
+        problem: { type: string, minLength: 1, maxLength: 2000 }
+        modelA: { type: string }
+        modelB: { type: string }
+    BattleResult:
+      type: object
+      properties:
+        model_1: { type: string }
+        model_2: { type: string }
+        solution_1: { type: string }
+        solution_2: { type: string }
+        judge:
+          type: object
+          properties:
+            solution_1_score: { type: number, minimum: 0, maximum: 10 }
+            solution_2_score: { type: number, minimum: 0, maximum: 10 }
+            solution_1_feedback: { type: string }
+            solution_2_feedback: { type: string }
+            winner: { type: string, enum: [solution_1, solution_2, tie] }
+    CallMetrics:
+      type: object
+      properties:
+        modelId: { type: string }
+        label: { type: string }
+        provider: { type: string }
+        latencyMs: { type: integer }
+        attempts: { type: integer }
+        inputTokens: { type: integer, nullable: true }
+        outputTokens: { type: integer, nullable: true }
+        totalTokens: { type: integer, nullable: true }
+        tokensEstimated: { type: boolean }
+        costUsd: { type: number, nullable: true }
+    BattleMetrics:
+      type: object
+      properties:
+        totalMs: { type: integer }
+        solutionA: { $ref: "#/components/schemas/CallMetrics" }
+        solutionB: { $ref: "#/components/schemas/CallMetrics" }
+        judge: { $ref: "#/components/schemas/CallMetrics" }
+    Leaderboard:
+      type: object
+      properties:
+        models:
+          type: array
+          items:
+            type: object
+            properties:
+              modelId: { type: string }
+              label: { type: string }
+              provider: { type: string }
+              battles: { type: integer }
+              wins: { type: integer }
+              losses: { type: integer }
+              ties: { type: integer }
+              winRate: { type: number }
+              avgScore: { type: number }
+              avgLatencyMs: { type: integer }
+              totalTokens: { type: integer }
+              costUsd: { type: number, nullable: true }
+        totals:
+          type: object
+          properties:
+            battles: { type: integer }
+            models: { type: integer }
+            tokens: { type: integer }
+            costUsd: { type: number, nullable: true }
+        generatedAt: { type: string, format: date-time }
+        store: { type: string, enum: [mongodb, memory] }
+    BattleSummary:
+      type: object
+      properties:
+        battleId: { type: string }
+        mode: { type: string, enum: [openrouter, fallback, mock] }
+        fighterA: { $ref: "#/components/schemas/Model" }
+        fighterB: { $ref: "#/components/schemas/Model" }
+        scores:
+          type: object
+          properties:
+            solution_1: { type: number }
+            solution_2: { type: number }
+        winner: { type: string }
+        totalMs: { type: integer }
+        source: { type: string, enum: [invoke, stream] }
+        createdAt: { type: string, format: date-time }
+    StoreSummary:
+      type: object
+      properties:
+        battles: { type: integer }
+        cacheHits: { type: integer }
+        cacheHitRate: { type: number }
+        avgLatencyMs: { type: integer }
+        p50LatencyMs: { type: integer }
+        p95LatencyMs: { type: integer }
+        tokens: { type: integer }
+        costUsd: { type: number, nullable: true }
+    Error:
+      type: object
+      properties:
+        error: { type: string }
+        code: { type: string }
+        retryAfter: { type: integer }

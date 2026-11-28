@@ -164,6 +164,22 @@ const BattleView = ({ chat, boutNumber, isFresh }) => {
   const resultMessage = chat.messages.find((message) => message?.result)
   const errorMessage = chat.messages.find((message) => message?.error)
   const battleDate = getBattleDate(chat)
+  const battleMetrics = resultMessage?.metrics
+  const totalTokens = battleMetrics
+    ? (battleMetrics.solutionA?.totalTokens ?? 0) +
+      (battleMetrics.solutionB?.totalTokens ?? 0) +
+      (battleMetrics.judge?.totalTokens ?? 0)
+    : 0
+  const totalCost = battleMetrics
+    ? [battleMetrics.solutionA?.costUsd, battleMetrics.solutionB?.costUsd, battleMetrics.judge?.costUsd]
+        .filter((value) => typeof value === "number")
+        .reduce((sum, value) => sum + value, 0)
+    : 0
+  const hasCost = battleMetrics
+    ? [battleMetrics.solutionA?.costUsd, battleMetrics.solutionB?.costUsd, battleMetrics.judge?.costUsd].some(
+        (value) => typeof value === "number",
+      )
+    : false
 
   if (errorMessage) {
     return (
@@ -291,7 +307,16 @@ const BattleView = ({ chat, boutNumber, isFresh }) => {
               <span>Export report</span>
             </button>
           </div>
-          <span className="bout__tag">Final</span>
+          {battleMetrics ? (
+            <span className="bout__meta">
+              {Math.round(battleMetrics.totalMs / 100) / 10}s
+              {totalTokens > 0 ? ` · ${totalTokens.toLocaleString("en-US")} tokens` : ""}
+              {hasCost ? ` · $${totalCost.toFixed(4)}` : ""}
+            </span>
+          ) : null}
+          <span className={`bout__tag${chat.server?.persisted ? " bout__tag--global" : ""}`}>
+            {chat.server?.persisted ? "Global card" : "Final"}
+          </span>
         </div>
       </header>
 

@@ -6,7 +6,7 @@
 [![Portfolio](https://img.shields.io/badge/portfolio-furqankhan.dev-111111?style=flat-square)](https://furqankhan.dev)
 [![License](https://img.shields.io/badge/license-MIT-blue?style=flat-square)](LICENSE)
 
-ModelCompare is a head-to-head arena for language models. Two chosen models answer the same prompt in parallel, then a fixed judge scores both answers out of ten and explains each score. The winner is derived from those scores. It is for comparing models on your own questions instead of relying on public averages. Part of [Furqan Khan's portfolio](https://furqankhan.dev).
+ModelCompare is a head-to-head arena for language models. Two chosen models answer the same prompt in parallel, then a fixed judge scores both answers out of ten and explains each score. The winner is derived from those scores. Finished bouts are stored so a global card can show standings across visitors, and the answers stream in token by token while the bout runs. Part of [Furqan Khan's portfolio](https://furqankhan.dev).
 
 **Live:** https://modelcompare.furqankhan.dev · **Source:** https://github.com/fk219/model-compare · **Case study:** https://furqankhan.dev
 
@@ -14,11 +14,15 @@ ModelCompare is a head-to-head arena for language models. Two chosen models answ
 
 ![ModelCompare judges' scorecard](docs/battle.png)
 
+![Answers streaming into the live bout](docs/streaming.png)
+
+![The global card with persisted standings](docs/global-card.png)
+
 ## What it is
 
-The app turns one prompt into a bout. Fighter A and Fighter B answer the same question. The judge produces a score from 0 to 10 for each corner and written reasoning for both; the winner is computed from the scores. The result is shown as a split duel with a judges' scorecard, and it can be shared as a read-only report, exported as Markdown, or kept on a local fight card.
+The app turns one prompt into a bout. Fighter A and Fighter B answer the same question. The judge produces a score from 0 to 10 for each corner and written reasoning for both; the winner is computed from the scores. The result is shown as a split duel with a judges' scorecard and can be shared as a read-only report, exported as Markdown, or kept on a local fight card.
 
-There is no account system and no database. Saved bouts, the selected model pair and the arena record live in `localStorage`. A shared report lives entirely in the URL, so the link carries the prompt, both answers, the scores, the reasoning and the winner.
+There are still no accounts. The local fight card and the selected pair live in `localStorage`, and a shared report lives entirely in the URL. The global card is the server-side read model: it aggregates stored bouts by model and lists recent bout metadata, never prompt text.
 
 ## The signature idea
 
@@ -26,33 +30,33 @@ The judge is a separate role from the fighters. Both answers are generated in pa
 
 The OpenRouter path asks for structured output through a zod schema. If the judge model rejects structured output or tool calling, the judge retries once with a JSON-only prompt and the reply is parsed defensively. The winner is derived from the two scores, not invented by the judge, so ties and older reports stay consistent.
 
-## Model catalog
-
-| Label | OpenRouter ID | Provider |
-|---|---|---|
-| GPT-4o-mini | `openai/gpt-4o-mini` | OpenAI |
-| Claude Sonnet 5.5 | `anthropic/claude-sonnet-5.5` | Anthropic |
-| Gemini 3.8 Flash | `google/gemini-3.8-flash` | Google |
-| Llama 3.1 70B Instruct | `meta-llama/llama-3.1-70b-instruct` | Meta |
-| Mistral Large | `mistralai/mistral-large` | Mistral AI |
-| DeepSeek V3 | `deepseek/deepseek-chat` | DeepSeek |
-
-The catalog is defined in `backend/src/ai/models.ts`. IDs and labels were checked against OpenRouter's live model list on 24 November 2026. The default pair is GPT-4o-mini and Claude Sonnet 5.5.
-
-Only catalog IDs are accepted. A missing or unknown `modelA` or `modelB` falls back to the default pair instead of returning a 400. If both corners resolve to the same ID, the API moves Fighter B to the first different catalog entry.
-
-Without `OPENROUTER_API_KEY`, the arena ignores the requested pair and fights with Cohere and Groq. `/api/models` reports `mode: "fallback"`, returns those two entries and includes a notice; the frontend locks the selectors to that demo pair. The deployed API was in this mode when this README was checked.
-
 ## What works
 
 **The arena**
 
 - Two labelled selectors, Fighter A and Fighter B, backed by the catalog and grouped by provider. The pair is saved in `localStorage` and restored on reload.
+- Both answers stream into the live view over server-sent events. A failed stream falls back to the JSON route.
 - A same-model guard disables the send button and explains why when both selectors point at the same fighter.
-- Both answers are requested in parallel from the same prompt.
 - A judges' scorecard with both scores, written reasoning per corner, a winner ribbon and a compact verdict line taken from the judge's own feedback.
 - Ties are supported and displayed as a draw.
-- A failed battle shows a dismissible banner with a Retry action. Rate limits and timeouts get specific messages.
+- A failed battle shows a dismissible banner with a Retry action. Rate limits, timeouts and an open provider circuit get specific messages.
+
+**The global card**
+
+- Every finished bout is stored in MongoDB with its prompt, answers, verdict, latency, token counts and timestamp. Records expire after 180 days.
+- `GET /api/leaderboard` aggregates wins, losses, ties, win rate, average score, average latency and tokens per model.
+- `GET /api/battles` returns recent bout metadata without prompts or answers.
+- The **Global card** panel shows standings, totals and the latest bouts. It labels whether it is reading the persistent store or the in-memory fallback.
+- A repeated prompt and pair is served from the process cache and does not create a second record or double-count the leaderboard.
+
+**Resilience and operations**
+
+- Provider calls retry on 429, 5xx and network errors with exponential backoff and jitter.
+- A per-provider circuit breaker opens after five consecutive failures for thirty seconds; while open, the API returns 503 or an SSE `error` event instead of hammering the provider.
+- Per-call latency, attempts, input/output tokens and cost (when the provider reports it) are recorded. Estimated tokens are marked as estimated.
+- `/health/ready` pings MongoDB and reports `degraded: true` when the API is running on the memory fallback.
+- `/api/metrics` exposes uptime, mode, store, cache size, breaker states and p50/p95 bout latency.
+- Every response carries a request id and one structured log line.
 
 **Reports and history**
 
@@ -70,96 +74,140 @@ Without `OPENROUTER_API_KEY`, the arena ignores the requested pair and fights wi
 - `Enter` sends; `Shift` + `Enter` adds a line.
 - Prompt cap of 2,000 characters, enforced on client and server.
 - Per-IP limits of 6 requests per minute and 40 per hour.
-- A 60-second upstream timeout, a 16 KB JSON body cap, and a 100-entry in-memory cache with a 30-minute TTL keyed by trimmed prompt and fighter pair.
+- A 60-second upstream timeout, a 16 KB JSON body cap, and a 100-entry in-memory cache with a 30-minute TTL keyed by trimmed prompt, fighter pair and mode.
 - `helmet` headers, CORS restricted to the production app plus localhost, and duplicate-pair resolution on the server.
+
+## Judge evaluation
+
+`npm run eval:judge` re-judges stored battles with the two answers swapped. The latest run on four real fallback-mode battles:
+
+| Metric | Result |
+|---|---:|
+| Winner agreement after swap | 100% (4/4) |
+| Mean absolute score change | 0.50 points |
+| Judge picked the first-position answer | 50% of 8 judgments |
+| Average swapped-judge latency | 1,500 ms |
+
+The full table and caveats are in [`docs/judge-evaluation.md`](docs/judge-evaluation.md). This is a position-bias and score-stability check, not a benchmark of answer quality. The sample is small, and the first judgment is the verdict stored when the battle ran.
+
+## Model catalog
+
+| Label | OpenRouter ID | Provider |
+|---|---|---|
+| GPT-4o-mini | `openai/gpt-4o-mini` | OpenAI |
+| Claude Sonnet 5.5 | `anthropic/claude-sonnet-5.5` | Anthropic |
+| Gemini 3.8 Flash | `google/gemini-3.8-flash` | Google |
+| Llama 3.1 70B Instruct | `meta-llama/llama-3.1-70b-instruct` | Meta |
+| Mistral Large | `mistralai/mistral-large` | Mistral AI |
+| DeepSeek V3 | `deepseek/deepseek-chat` | DeepSeek |
+
+The catalog is defined in `backend/src/ai/models.ts`. IDs and labels were checked against OpenRouter's live model list on 24 November 2026. The default pair is GPT-4o-mini and Claude Sonnet 5.5.
+
+Only catalog IDs are accepted. A missing or unknown `modelA` or `modelB` falls back to the default pair instead of returning a 400. If both corners resolve to the same ID, the API moves Fighter B to the first different catalog entry.
+
+Without `OPENROUTER_API_KEY`, the arena ignores the requested pair and fights with Cohere and Groq. `/api/models` reports `mode: "fallback"`, returns those two entries and includes a notice; the frontend locks the selectors to that demo pair. The deployed API is in this mode.
 
 ## Tech stack in detail
 
 | Layer | Technology | What it does here |
 |---|---|---|
-| Web client | React 19, Vite 8 | Arena, shared report, legal pages and local history |
+| Web client | React 19, Vite 8 | Arena, streaming view, shared report, legal pages and local history |
 | Styling | Tailwind CSS 4 plus a custom CSS system | Broadcast layout, fight-card rail, responsive duel and scorecard |
-| API | Node.js 22, Express 5, TypeScript 7, `tsx` | Typed REST API under `/api`, plus `/` and `/health` |
-| Orchestration | LangGraph `StateGraph` | A solution node followed by a judge node |
+| API | Node.js 22, Express 5, TypeScript 7, `tsx` | Typed REST API, SSE endpoint, health and metrics |
+| Orchestration | Explicit async orchestrator | Two parallel corners, then a judge, with per-call telemetry |
 | Providers | `@langchain/openai`, `@langchain/cohere`, `@langchain/groq` | OpenRouter through an OpenAI-compatible client; Cohere and Groq fallback |
-| Optional clients | `@langchain/google`, `@langchain/mistralai` | Gemini and Mistral clients, present but not on the main path |
+| Persistence | MongoDB Atlas, official `mongodb` driver | Battle records, TTL retention, leaderboard aggregation |
+| Streaming | Server-sent events over POST | Token events, corner completion, judge phase, done |
+| Resilience | Custom retry and circuit breaker | Bounded provider retries and fast failure while a provider cools down |
 | Validation | zod v4 | Structured judge output and defensive JSON fallback parsing |
 | Caching and limits | Custom LRU/TTL cache, `express-rate-limit` | Response reuse and per-IP minute/hour limits |
 | Hardening | `helmet`, CORS allowlist, compression | Headers, origin checks and a 16 KB body cap |
+| Tests | Node test runner, Playwright | 43 API/logic tests, browser E2E, Docker smoke test |
 | Hosting | Vercel, Render | Static web app and API service |
 
 ## Architecture
 
-The React client runs on Vercel and calls the Render API directly. Express resolves the requested pair against the curated catalog, validates the prompt, checks the in-memory cache and runs the LangGraph battle inside a 60-second timeout. The solution node launches both model calls in parallel; the judge node runs after both answers return. A cached battle is returned without a provider call and marked `cached: true`.
+The React client runs on Vercel and calls the Render API directly. Express resolves the requested pair against the curated catalog, validates the prompt, checks the in-memory cache and runs the battle inside a 60-second timeout. The orchestrator launches both model calls in parallel with retry and breaker protection; the judge runs after both answers return. A finished bout is written to MongoDB and the cache, then returned. A cached battle is returned without a provider call and marked `cached: true`.
 
-There is no database. The browser stores the fight card, model pair and leaderboard locally. Share links carry a compressed, versioned payload in the URL hash, so opening one does not need a server route.
+The streaming route uses the same orchestration but consumes each provider's token stream, emitting `start`, `token`, `corner`, `judge` and `done` events. The client renders the tokens as they arrive. A failed stream falls back to the JSON route.
 
 ```
 React client (Vercel)
-      |  GET /api/models
-      |  POST /api/invoke { problem, modelA, modelB }
+      |  GET  /api/models, /api/leaderboard, /api/battles
+      |  POST /api/invoke            JSON bout
+      |  POST /api/battle/stream     POST + SSE
       v
 Express API (Render)
-      |-- helmet, CORS, JSON cap
+      |-- helmet, CORS, JSON cap, request id
       |-- per-IP limits: 6/min, 40/hour
       |-- prompt validation: 2,000 characters
-      |-- LRU cache: 100 entries, 30 min TTL
+      |-- LRU cache: 100 entries, 30 min
       |-- 60 s timeout guard
       v
-LangGraph StateGraph
-   |-- solution node --> OpenRouter model A  --|
-   |                    OpenRouter model B  --| parallel
-   |                    (Cohere / Groq when no OpenRouter key)
-   `-- judge node ----> OpenRouter GPT-4o-mini
-                        (Groq when no OpenRouter key)
+Battle orchestrator
+   |-- corner A --> provider (retry + breaker) --|
+   |-- corner B --> provider (retry + breaker) --| parallel
+   `-- judge    --> fixed judge model
       |
       v
-{ model_1, model_2, solution_1, solution_2,
-  judge: { scores, feedback, winner } }
+{ result, metrics: latency / tokens / cost / attempts }
+      |
+      +--> MongoDB Atlas (battles, 180-day TTL)
+      `--> leaderboard aggregation -> global card
 ```
 
 ```
 backend/
-  server.ts                     Express bootstrap
-  src/app.ts                    API, CORS, hardening, cache wiring
-  src/ai/graph.ai.ts            LangGraph battle graph
+  server.ts                     Express bootstrap, store init, graceful shutdown
+  src/app.ts                    Routes, SSE, cache, persistence boundary
+  src/ai/arena.ts               Battle and streaming orchestration
+  src/ai/corners.ts             Fighter calls with retry, breaker and telemetry
+  src/ai/judge.runner.ts        Judge calls, structured-output fallback
+  src/ai/judge.ts               Judge schema, prompts, parser, winner logic
   src/ai/models.ts              Catalog and pair resolution
   src/ai/models.ai.ts           Provider clients
-  src/ai/judge.ts               Judge schema, prompts, JSON parser, winner logic
-  src/config/config.ts          Environment config and OpenRouter defaults
-  src/lib/lruCache.ts           100-entry / 30-minute LRU cache
+  src/arena/types.ts            Battle, metric and leaderboard types
+  src/data/mongoStore.ts        Durable store, indexes, TTL, aggregation
+  src/data/memoryStore.ts       Same interface without durability
+  src/data/aggregate.ts         Pure leaderboard and summary builders
+  src/lib/resilience.ts         Retry policy and circuit breaker
+  src/lib/telemetry.ts          Usage extraction and token estimates
+  src/lib/sse.ts                SSE channel with heartbeat
+  src/lib/lruCache.ts           100-entry / 30-minute cache
   src/lib/prompt.ts             2,000-character validation and cache keys
   src/lib/rateLimit.ts          Per-IP minute and hour limiters
-  src/lib/timeout.ts            60-second Promise.race guard
-  src/**/*.test.ts              24 tests for prompt, cache, catalog and judge
+  scripts/seed-battles.ts       Real curated bouts for the global card
+  scripts/evaluate-judge.ts     Swapped-position judge evaluation
+  scripts/e2e-server.ts         Mock API for Playwright
+  src/**/*.test.ts              43 tests for logic, store and routes
+  Dockerfile                    Runtime image
 frontend/
   src/app/App.jsx               Arena, privacy and terms path guard
-  src/app/App.css               Tailwind import, tokens and layout
+  src/app/App.css               Tokens, broadcast layout, global card
   src/features/chat/
-    page/ChatPage.jsx            Arena state, selection and history
-    page/SharedReportPage.jsx    Read-only shared report
-    components/                  Fight card, picker, duel, composer, empty state
-    lib/                         Battles, models, sharing, reports, stats, limits
-    services/chat.api.js         API client
-  src/features/legal/            Privacy and terms pages
-  public/robots.txt              Crawler rules
-  public/sitemap.xml             Home, privacy and terms URLs
+    page/ChatPage.jsx           Arena state, streaming, selection and history
+    page/SharedReportPage.jsx   Read-only shared report
+    components/                 Fight card, picker, duel, scorecard, live bout, global card
+    lib/                        Battles, models, sharing, reports, stats, limits
+    services/chat.api.js        JSON and SSE clients
+  e2e/arena.spec.js             Browser streaming and global-card test
+  playwright.config.js          Two web servers, Chromium
 docs/
+  architecture.md runbook.md openapi.yaml judge-evaluation.md
+  adr/                          Orchestrator, persistence, streaming decisions
   preview.png battle.png
-frontend/vercel.json             SPA fallback
-.github/workflows/ci.yml         API tests, typecheck, web lint and build
-.github/workflows/uptime.yml     Scheduled health checks
+.github/workflows/ci.yml        API tests, web build, Playwright, Docker
 ```
 
 ## Run it locally
 
-Prerequisites: Node.js 22 (see `.nvmrc`) and npm. Configure either `OPENROUTER_API_KEY`, or both `COHERE_API_KEY` and `GROQ_API_KEY` for fallback mode.
+Prerequisites: Node.js 22 (see `.nvmrc`) and npm. Configure either `OPENROUTER_API_KEY`, or both `COHERE_API_KEY` and `GROQ_API_KEY` for fallback mode. `MONGODB_URI` is optional locally; without it the API uses the in-memory store.
 
 ```bash
 # API
 cd backend
 npm install
-cp .env.example .env         # add OPENROUTER_API_KEY, or Cohere and Groq
+cp .env.example .env         # add a provider key; optionally MONGODB_URI
 npm run dev                  # http://localhost:3000
 
 # Web
@@ -178,16 +226,20 @@ On PowerShell, replace `cp` with `Copy-Item`.
 | Name | Required | Purpose |
 |---|---|---|
 | `PORT` | No | API port; defaults to `3000` |
+| `NODE_ENV` | No | `production` refuses mock providers |
 | `OPENROUTER_API_KEY` | No | Primary switch; when set, fighters and judge use OpenRouter |
 | `OPENROUTER_BASE_URL` | No | OpenRouter base URL; defaults to `https://openrouter.ai/api/v1` |
 | `OPENROUTER_HTTP_REFERER` | No | Attribution header; defaults to the production app URL |
 | `OPENROUTER_APP_TITLE` | No | Attribution title; defaults to `ModelCompare` |
 | `COHERE_API_KEY` | No | Fallback red corner when OpenRouter is not configured |
 | `GROQ_API_KEY` | No | Fallback blue corner and fallback judge |
+| `MONGODB_URI` | Deployed | Battle persistence; memory store when absent |
+| `MONGODB_DB` | No | Database name; defaults to `modelcompare` |
 | `GOOGLE_API_KEY` | No | Optional Gemini client, not on the main path |
 | `MISTRALAI_API_KEY` | No | Optional Mistral client, not on the main path |
-| `CORS_ORIGINS` | No | Comma-separated allowed origins; defaults to localhost and the production app |
+| `CORS_ORIGINS` | No | Comma-separated allowed origins |
 | `VITE_API_URL` | No | Frontend API origin; defaults to the deployed Render API |
+| `ARENA_MOCK` | Tests only | `1` enables deterministic providers outside production |
 
 No account is required to use the UI. A battle needs a provider key on the API; without one, `/api/invoke` returns a 500 with the missing-key message from the fallback client.
 
@@ -195,10 +247,14 @@ No account is required to use the UI. A battle needs a provider key on the API; 
 
 | Method | Path | Purpose |
 |---|---|---|
-| `GET` | `/health` | API status and process uptime in seconds |
-| `GET` | `/` | Plain health string |
+| `GET` | `/health` | API status and process uptime |
+| `GET` | `/health/ready` | Store readiness and latency |
 | `GET` | `/api/models` | Catalog, default pair and active `mode` |
-| `POST` | `/api/invoke` | Run one battle |
+| `GET` | `/api/leaderboard` | Aggregated standings from stored battles |
+| `GET` | `/api/battles` | Recent bout metadata, no prompts or answers |
+| `GET` | `/api/metrics` | Uptime, cache, breaker states and latency percentiles |
+| `POST` | `/api/invoke` | Run one battle and persist it |
+| `POST` | `/api/battle/stream` | Run one battle with SSE token events |
 
 `GET /api/models` returns `mode: "openrouter"` with all six entries when the key is present, or `mode: "fallback"` with Cohere, Groq and a notice when it is not.
 
@@ -212,12 +268,15 @@ No account is required to use the UI. A battle needs a provider key on the API; 
 }
 ```
 
-The response contains `model_1`, `model_2`, `solution_1`, `solution_2` and a `judge` object with `solution_1_score`, `solution_2_score`, both feedback strings and `winner` (`solution_1`, `solution_2` or `tie`). `cached: true` means the in-memory cache answered and no model call was made.
+The response contains `battleId`, `persisted`, `cached`, `result` and `metrics`. `result` has `model_1`, `model_2`, `solution_1`, `solution_2` and a `judge` object with both scores, both feedback strings and `winner` (`solution_1`, `solution_2` or `tie`). `cached: true` means the in-memory cache answered and no model call was made.
+
+`POST /api/battle/stream` returns `text/event-stream`. Events are `start`, `token`, `corner`, `judge`, `done` and `error`; every data line is JSON. A cached bout emits `start` then `done`. The full contract is in [`docs/openapi.yaml`](docs/openapi.yaml).
 
 | Status | Cause |
 |---|---|
 | `400` | Empty prompt, over 2,000 characters, invalid JSON or oversized body |
 | `429` | More than 6 requests per minute or 40 per hour from one IP; sends `Retry-After` |
+| `503` | A provider circuit is open |
 | `504` | The bout exceeded 60 seconds |
 | `500` | Upstream provider failure or missing provider configuration |
 
@@ -227,37 +286,43 @@ Unknown model IDs are not an error. They resolve to the default pair.
 
 ```bash
 cd backend
-npm test                     # 24 tests: prompt, cache, catalog, judge
+npm test                     # 43 tests: prompt, cache, catalog, judge, retry, telemetry, store, routes, SSE
 npm run typecheck            # tsc --noEmit
 
 cd ../frontend
 npm run build                # production build
 npm run lint                 # ESLint
+npm run test:e2e             # 2 Playwright tests against a mock API
 ```
 
-The API tests pass locally and do not call an external model provider. The web build and lint pass.
+The API tests do not call an external model provider. Playwright starts the API with `ARENA_MOCK=1` and Vite on port 5172, then checks streamed tokens, the scorecard, the global card, and that prompt text is absent from the public card.
 
 ## Deployment
 
 - The web app is on Vercel. `frontend/vercel.json` rewrites all client paths to `index.html`; there is no API proxy.
 - The client calls `https://model-compare-api.onrender.com` by default. CORS is restricted to the production domain plus localhost.
 - The API is on Render's free plan. The first request after idle can take around 50 seconds; the 60-second bout timeout starts after the request reaches the API.
-- Add `OPENROUTER_API_KEY` in the Render dashboard to turn on the six-model catalog. The base URL, referer and title already default correctly. Without the key, the API stays on the Cohere and Groq path.
+- Add `OPENROUTER_API_KEY` in the Render dashboard to turn on the six-model catalog.
+- Add `MONGODB_URI` in the Render dashboard for persistence. Without it the global card uses the memory store and resets on deploy.
 - `trust proxy` is set to 1 so rate limits key on the client IP from the hosting proxy.
-- GitHub Actions runs API tests and typecheck plus web lint and build. A separate scheduled workflow pings the production `/health` endpoint every 30 minutes, alongside three other portfolio APIs.
+- GitHub Actions runs API tests and typecheck, web lint and build, Playwright, and a Docker smoke test. A separate scheduled workflow pings the production `/health` endpoint every 30 minutes.
 
 ## Limits and notes
 
-- There is no database. The fight card, model pair and leaderboard are per browser; clearing storage removes them.
+- The local fight card, model pair and personal record are per browser; clearing storage removes them. The global card is server-side.
+- Stored battles expire after 180 days. The public card never exposes prompt text or full answers.
 - Shared reports live in the URL. Anyone with the link can read the prompt and both answers, and chat apps can truncate long URLs. Prefer Markdown export for long or sensitive reports.
 - Share payloads are capped at 16,000 encoded characters. Older links without model names still open and display Cohere and Groq.
-- The judge is fixed to GPT-4o-mini on the OpenRouter path. It is not selectable, and a bout can use that model as both Fighter A and the judge.
+- The judge is fixed per mode. It is not selectable, and a bout can use that model as both Fighter A and the judge.
+- Cost is only recorded when the provider returns it. The app does not guess prices; absence of cost is shown as no cost.
+- Token counts are estimated and marked when the provider returns no usage metadata. The fallback judge is always estimated.
 - The response cache and rate limits are process-local and in memory. They reset on restart, are not shared across instances, and can return a 30-minute-old result for the same prompt and pair.
 - The 60-second timeout stops the client waiting but does not cancel model calls already in flight.
 - Fallback mode ignores the requested pair and labels the result Cohere and Groq.
 - The endpoint is public and unauthenticated; abuse protection is the per-IP limit.
 - Only the six catalog IDs can reach a provider; unknown IDs fall back to the default pair. A missing key never unlocks an arbitrary provider ID.
 - The API runs on a free Render instance, so cold starts can be slow.
+- Mock providers are refused in production; `ARENA_MOCK` is a test hook, not a demo mode.
 
 ## License
 

@@ -1,0 +1,79 @@
+{
+  "generatedAt": "2026-11-28T13:12:35.604Z",
+  "judgeMode": "fallback",
+  "battles": 4,
+  "winnerAgreement": 1,
+  "meanAbsoluteScoreDelta": 0.5,
+  "firstPositionRate": 0.5,
+  "avgJudgeLatencyMs": 1500,
+  "rows": [
+    {
+      "battleId": "9cd3ed9e-7950-45e8-836b-2152d88320a8",
+      "fighterA": "Cohere",
+      "fighterB": "Groq",
+      "originalWinner": "solution_2",
+      "swappedWinner": "solution_1",
+      "mappedWinner": "solution_2",
+      "winnerMatch": true,
+      "scoreDeltaA": 1,
+      "scoreDeltaB": 0,
+      "firstPositionPicked": 1,
+      "swappedLatencyMs": 1354,
+      "swappedScores": [
+        9,
+        5
+      ]
+    },
+    {
+      "battleId": "afa74779-ed81-409d-a540-9cdfe9cccef7",
+      "fighterA": "Cohere",
+      "fighterB": "Groq",
+      "originalWinner": "solution_2",
+      "swappedWinner": "solution_1",
+      "mappedWinner": "solution_2",
+      "winnerMatch": true,
+      "scoreDeltaA": 1,
+      "scoreDeltaB": 0,
+      "firstPositionPicked": 1,
+      "swappedLatencyMs": 1601,
+      "swappedScores": [
+        9,
+        6
+      ]
+    },
+    {
+      "battleId": "908c0caa-1792-4984-8797-7d38bd8245ca",
+      "fighterA": "Cohere",
+      "fighterB": "Groq",
+      "originalWinner": "solution_2",
+      "swappedWinner": "solution_1",
+      "mappedWinner": "solution_2",
+      "winnerMatch": true,
+      "scoreDeltaA": 1,
+      "scoreDeltaB": 0,
+      "firstPositionPicked": 1,
+      "swappedLatencyMs": 1829,
+      "swappedScores": [
+        9,
+        6
+      ]
+    },
+    {
+      "battleId": "0605392a-98d1-4745-9d8c-fd673b1f5a1a",
+      "fighterA": "Cohere",
+      "fighterB": "Groq",
+      "originalWinner": "solution_2",
+      "swappedWinner": "solution_1",
+      "mappedWinner": "solution_2",
+      "winnerMatch": true,
+      "scoreDeltaA": 1,
+      "scoreDeltaB": 0,
+      "firstPositionPicked": 1,
+      "swappedLatencyMs": 1217,
+      "swappedScores": [
+        9,
+        5
+      ]
+    }
+  ]
+}

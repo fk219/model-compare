@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react"
-import startBattle, { fetchModels } from "../services/chat.api"
+import startBattle, { fetchModels, streamBattle } from "../services/chat.api"
 import {
   describeBattleError,
   formatBoutNumber,
@@ -23,6 +23,7 @@ import { Composer } from "../components/Composer.jsx"
 import { EmptyState } from "../components/EmptyState.jsx"
 import { FighterPicker } from "../components/FighterPicker.jsx"
 import { FightCard } from "../components/FightCard.jsx"
+import { LeaderboardPanel } from "../components/LeaderboardPanel.jsx"
 import { LiveBout } from "../components/LiveBout.jsx"
 import { SharedReportPage } from "./SharedReportPage.jsx"
 
@@ -49,6 +50,8 @@ const ArenaPage = () => {
   const [error, setError] = useState(null)
   const [pendingProblem, setPendingProblem] = useState("")
   const [freshBattleId, setFreshBattleId] = useState(null)
+  const [live, setLive] = useState(null)
+  const [leaderboardOpen, setLeaderboardOpen] = useState(false)
 
   const [models, setModels] = useState(FALLBACK_FIGHTERS)
   const [modelMode, setModelMode] = useState("loading")
@@ -125,21 +128,52 @@ const ArenaPage = () => {
     clearShareHash()
     setError(null)
     setPendingProblem(problem)
+    setLive({ a: "", b: "", phase: "streaming", doneA: false, doneB: false })
 
     try {
       setLoading(true)
-      const data = await startBattle(problem, modelA, modelB)
-      const chatId = Date.now().toString()
+
+      let data
+      try {
+        data = await streamBattle(problem, modelA, modelB, {
+          onToken: ({ corner, text }) =>
+            setLive((current) =>
+              current ? { ...current, [corner]: `${current[corner] ?? ""}${text}` } : current,
+            ),
+          onCorner: ({ corner }) =>
+            setLive((current) =>
+              current
+                ? { ...current, [corner === "a" ? "doneA" : "doneB"]: true }
+                : current,
+            ),
+          onJudge: () =>
+            setLive((current) => (current ? { ...current, phase: "judging" } : current)),
+        })
+      } catch (streamError) {
+        // A proxy can break SSE; the JSON route still returns a complete bout.
+        console.warn("Streaming failed, retrying as a single response:", streamError)
+        data = await startBattle(problem, modelA, modelB)
+      }
+
+      if (!data?.result) throw new Error("The arena returned no verdict.")
+
+      const chatId = data.battleId || Date.now().toString()
 
       setChats((currentChats) => [
         ...currentChats,
         {
           id: chatId,
+          battleId: data.battleId,
           title: problem,
           createdAt: new Date().toISOString(),
+          server: {
+            persisted: Boolean(data.persisted),
+            cached: Boolean(data.cached),
+            mode: data.mode,
+          },
           messages: [
             { id: `${chatId}-question`, role: "user", content: problem },
-            { id: `${chatId}-result`, result: data.result },
+            { id: `${chatId}-result`, result: data.result, metrics: data.metrics },
           ],
         },
       ])
@@ -151,6 +185,7 @@ const ArenaPage = () => {
       setError(describeBattleError(requestError))
     } finally {
       setLoading(false)
+      setLive(null)
     }
   }
 
@@ -314,6 +349,15 @@ const ArenaPage = () => {
               <span className="matchup__dot matchup__dot--blue" aria-hidden="true" />
             </p>
             <p className="marquee__kicker">Official judges' scorecard</p>
+            <button
+              type="button"
+              className="global-card-btn"
+              onClick={() => setLeaderboardOpen(true)}
+              data-testid="leaderboard-open"
+            >
+              Global card
+              <span aria-hidden="true">↗</span>
+            </button>
           </div>
         </header>
 
@@ -324,6 +368,7 @@ const ArenaPage = () => {
                 problem={pendingProblem}
                 modelA={modelALabel}
                 modelB={modelBLabel}
+                live={live}
               />
             ) : activeChat ? (
               <BattleView
@@ -378,6 +423,10 @@ const ArenaPage = () => {
           sameModel={sameModel}
         />
       </main>
+
+      {leaderboardOpen ? (
+        <LeaderboardPanel open onClose={() => setLeaderboardOpen(false)} />
+      ) : null}
     </div>
   )
 }
