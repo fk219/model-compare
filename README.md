@@ -40,6 +40,7 @@ The OpenRouter path asks for structured output through a zod schema. If the judg
 - A judges' scorecard with both scores, written reasoning per corner, a winner ribbon and a compact verdict line taken from the judge's own feedback.
 - Ties are supported and displayed as a draw.
 - A failed battle shows a dismissible banner with a Retry action. Rate limits, timeouts and an open provider circuit get specific messages.
+- On a sleeping free-tier API, the client pings `/health` with a 90-second wake budget, shows a "waking the arena" state with the prompt queued, and exposes a Retry button if the catalog still fails.
 
 **The global card**
 
