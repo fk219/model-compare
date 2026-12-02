@@ -1,5 +1,9 @@
 import { useEffect, useRef, useState } from "react"
-import startBattle, { fetchModels, streamBattle } from "../services/chat.api"
+import startBattle, {
+  fetchModels,
+  pingArena,
+  streamBattle,
+} from "../services/chat.api"
 import {
   describeBattleError,
   formatBoutNumber,
@@ -39,6 +43,14 @@ const MenuIcon = () => (
   </svg>
 )
 
+const WAKING_NOTICE =
+  "Waking the arena. The free tier sleeps when idle, so the first load can take up to a minute."
+
+const OFFLINE_NOTICE =
+  "The live arena is still waking. Demo fighters are loaded; retry before a live bout."
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
 const ArenaPage = () => {
   // ----- 1. STATE ------------------------------------------------
   // All state lives here at the top. Nothing is duplicated in children.
@@ -55,7 +67,9 @@ const ArenaPage = () => {
 
   const [models, setModels] = useState(FALLBACK_FIGHTERS)
   const [modelMode, setModelMode] = useState("loading")
-  const [modelNotice, setModelNotice] = useState("")
+  const [modelLoad, setModelLoad] = useState("loading")
+  const [modelNotice, setModelNotice] = useState(WAKING_NOTICE)
+  const [modelAttempt, setModelAttempt] = useState(0)
   const [modelSelection, setModelSelection] = useState(() =>
     loadModelPair(FALLBACK_FIGHTERS),
   )
@@ -108,6 +122,10 @@ const ArenaPage = () => {
     closeRail()
   }
 
+  const retryModels = () => {
+    setModelAttempt((attempt) => attempt + 1)
+  }
+
   const changeModelA = (id) => {
     setModelSelection((current) => ({ ...current, modelA: id }))
   }
@@ -128,7 +146,7 @@ const ArenaPage = () => {
     clearShareHash()
     setError(null)
     setPendingProblem(problem)
-    setLive({ a: "", b: "", phase: "streaming", doneA: false, doneB: false })
+    setLive({ a: "", b: "", phase: modelLoad === "ready" ? "streaming" : "waking", doneA: false, doneB: false })
 
     try {
       setLoading(true)
@@ -136,6 +154,10 @@ const ArenaPage = () => {
       let data
       try {
         data = await streamBattle(problem, modelA, modelB, {
+          onStart: () =>
+            setLive((current) =>
+              current ? { ...current, phase: "streaming" } : current,
+            ),
           onToken: ({ corner, text }) =>
             setLive((current) =>
               current ? { ...current, [corner]: `${current[corner] ?? ""}${text}` } : current,
@@ -150,6 +172,7 @@ const ArenaPage = () => {
             setLive((current) => (current ? { ...current, phase: "judging" } : current)),
         })
       } catch (streamError) {
+        if (streamError?.code === "WAKE_TIMEOUT") throw streamError
         // A proxy can break SSE; the JSON route still returns a complete bout.
         console.warn("Streaming failed, retrying as a single response:", streamError)
         data = await startBattle(problem, modelA, modelB)
@@ -180,6 +203,7 @@ const ArenaPage = () => {
       setActiveChatId(chatId)
       setFreshBattleId(chatId)
       setInputValue("")
+      if (modelLoad !== "ready") setModelAttempt((attempt) => attempt + 1)
     } catch (requestError) {
       console.error("Battle request failed:", requestError)
       setError(describeBattleError(requestError))
@@ -206,22 +230,57 @@ const ArenaPage = () => {
 
   useEffect(() => {
     let cancelled = false
+    const controller = new AbortController()
 
-    fetchModels()
-      .then((data) => {
+    const goOffline = (notice) => {
+      if (cancelled) return
+      setModels(FALLBACK_FIGHTERS)
+      setModelMode("fallback")
+      setModelLoad("offline")
+      setModelNotice(notice)
+    }
+
+    const loadArena = async () => {
+      setModelLoad("loading")
+      setModelMode("loading")
+      setModelNotice(WAKING_NOTICE)
+
+      const deadline = Date.now() + 90_000
+      let awake = false
+
+      while (!cancelled && Date.now() < deadline) {
+        try {
+          await pingArena({ signal: controller.signal })
+          awake = true
+          break
+        } catch (requestError) {
+          if (controller.signal.aborted) return
+          await sleep(3_000)
+        }
+      }
+
+      if (cancelled) return
+      if (!awake) {
+        goOffline(OFFLINE_NOTICE)
+        return
+      }
+
+      try {
+        const data = await fetchModels({ signal: controller.signal })
         if (cancelled) return
 
         const catalog = normalizeModels(data?.models)
-        if (catalog.length < 2) return
+        if (catalog.length < 2) throw new Error("The arena returned no fighter catalog.")
 
         const defaults = resolveModelPair(data?.defaultPair, catalog)
         const fallbackMode = data?.mode === "fallback"
 
         setModels(catalog)
         setModelMode(fallbackMode ? "fallback" : "openrouter")
+        setModelLoad("ready")
         setModelNotice(
           fallbackMode
-            ? ""
+            ? "The arena is awake and running its demo pair."
             : typeof data?.notice === "string"
               ? data.notice
               : "",
@@ -238,18 +297,22 @@ const ArenaPage = () => {
             catalog,
           )
         })
-      })
-      .catch((requestError) => {
+      } catch (requestError) {
+        if (cancelled) return
         console.warn("Could not load the fighter list:", requestError)
-        setModels(FALLBACK_FIGHTERS)
-        setModelMode("fallback")
-        setModelNotice("The arena is using its demo pair for this bout.")
-      })
+        goOffline(
+          "The arena is awake but the fighter list did not load. Retry, or use the demo pair.",
+        )
+      }
+    }
+
+    loadArena()
 
     return () => {
       cancelled = true
+      controller.abort()
     }
-  }, [])
+  }, [modelAttempt])
 
   useEffect(() => {
     const query = window.matchMedia("(max-width: 900px)")
@@ -389,6 +452,7 @@ const ArenaPage = () => {
                 modelBLabel={modelBLabel}
                 modelMode={modelMode}
                 modelNotice={modelNotice}
+                onRetryModels={modelLoad === "offline" ? retryModels : null}
               />
             )}
           </div>
@@ -407,6 +471,7 @@ const ArenaPage = () => {
                 disabled={loading}
                 mode={modelMode}
                 notice={modelNotice}
+                onRetry={modelLoad === "offline" ? retryModels : null}
               />
             </div>
           </div>

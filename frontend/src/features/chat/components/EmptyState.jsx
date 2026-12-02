@@ -27,6 +27,7 @@ const EmptyState = ({
   modelBLabel,
   modelMode = "openrouter",
   modelNotice = "",
+  onRetryModels = null,
 }) => {
   return (
     <section className="empty" aria-labelledby="empty-title">
@@ -51,6 +52,7 @@ const EmptyState = ({
         onChangeB={onChangeModelB}
         mode={modelMode}
         notice={modelNotice}
+        onRetry={onRetryModels}
       />
 
       <div className="starters">

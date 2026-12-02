@@ -63,6 +63,7 @@ const FighterPicker = ({
   disabled = false,
   mode = "openrouter",
   notice = "",
+  onRetry = null,
 }) => {
   const id = useId()
   const isSameModel = Boolean(modelA && modelB && modelA === modelB)
@@ -125,10 +126,19 @@ const FighterPicker = ({
         )}
       </div>
 
-      {statusText ? (
-        <p className="fighters__note" role="status">
-          {statusText}
-        </p>
+      {statusText || onRetry ? (
+        <div className="fighters__status">
+          {statusText ? (
+            <p className="fighters__note" role="status">
+              {statusText}
+            </p>
+          ) : null}
+          {onRetry ? (
+            <button type="button" className="fighters__retry" onClick={onRetry}>
+              Retry
+            </button>
+          ) : null}
+        </div>
       ) : null}
 
       {isSameModel && !locked ? (

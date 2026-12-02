@@ -188,6 +188,10 @@ export const describeBattleError = (error) => {
     return "The bout timed out. The models took too long, so try a shorter prompt."
   }
 
+  if (error?.code === "WAKE_TIMEOUT") {
+    return "The arena is still waking up. Wait a few seconds, then try again."
+  }
+
   if (error?.code === "INVALID_PROMPT" || error?.code === "PROMPT_TOO_LONG") {
     return error.message
   }

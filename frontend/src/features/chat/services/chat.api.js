@@ -8,18 +8,31 @@ const api = axios.create({
   withCredentials: true,
 })
 
-const startBattle = async (problem, modelA, modelB) => {
-  const response = await api.post("/api/invoke", {
-    problem,
-    modelA,
-    modelB,
-  })
+const MODEL_TIMEOUT_MS = 15_000
+const HEALTH_TIMEOUT_MS = 8_000
+const BATTLE_TIMEOUT_MS = 90_000
+const STREAM_START_TIMEOUT_MS = 90_000
+
+const startBattle = async (problem, modelA, modelB, options = {}) => {
+  const response = await api.post(
+    "/api/invoke",
+    { problem, modelA, modelB },
+    {
+      timeout: options.timeout ?? BATTLE_TIMEOUT_MS,
+      signal: options.signal,
+    },
+  )
 
   return response.data
 }
 
-export const fetchModels = async () => {
-  const response = await api.get("/api/models")
+export const pingArena = async ({ signal, timeout = HEALTH_TIMEOUT_MS } = {}) => {
+  const response = await api.get("/health", { timeout, signal })
+  return response.data
+}
+
+export const fetchModels = async ({ signal, timeout = MODEL_TIMEOUT_MS } = {}) => {
+  const response = await api.get("/api/models", { timeout, signal })
   return response.data
 }
 
@@ -46,13 +59,34 @@ const readError = async (response) => {
  * The promise resolves with the done payload, so callers get the same shape as
  * the non-streaming endpoint plus the live hooks.
  */
-export const streamBattle = async (problem, modelA, modelB, handlers = {}) => {
-  const response = await fetch(`${API_BASE}/api/battle/stream`, {
-    method: "POST",
-    credentials: "include",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ problem, modelA, modelB }),
-  })
+export const streamBattle = async (problem, modelA, modelB, handlers = {}, options = {}) => {
+  const controller = new AbortController()
+  const forwardAbort = () => controller.abort()
+  options.signal?.addEventListener("abort", forwardAbort, { once: true })
+
+  const startupTimer = setTimeout(() => controller.abort(), STREAM_START_TIMEOUT_MS)
+
+  let response
+  try {
+    response = await fetch(`${API_BASE}/api/battle/stream`, {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ problem, modelA, modelB }),
+      signal: controller.signal,
+    })
+  } catch (error) {
+    if (error?.name === "AbortError") {
+      const timeoutError = new Error(
+        "The arena took too long to wake. Wait a few seconds and try again.",
+      )
+      timeoutError.code = "WAKE_TIMEOUT"
+      throw timeoutError
+    }
+    throw error
+  } finally {
+    clearTimeout(startupTimer)
+  }
 
   if (!response.ok) throw await readError(response)
   if (!response.body) throw new Error("Streaming is not supported by this browser.")

@@ -517,6 +517,11 @@ svg {
   animation: live-pulse 2.4s ease-in-out infinite;
 }
 
+.live-dot--waiting {
+  background: var(--gold);
+  box-shadow: 0 0 0 4px rgba(212, 175, 55, 0.12);
+}
+
 .wordmark {
   font-family: var(--font-display);
   font-weight: 400;
@@ -823,6 +828,36 @@ svg {
   letter-spacing: 0.06em;
   line-height: 1.5;
   text-transform: uppercase;
+}
+
+.fighters__status {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 9px;
+}
+
+.fighters__status .fighters__note {
+  margin-top: 0;
+}
+
+.fighters__retry {
+  padding: 4px 10px;
+  border: 1px solid rgba(212, 175, 55, 0.45);
+  border-radius: 3px;
+  background: transparent;
+  color: var(--gold);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.fighters__retry:hover,
+.fighters__retry:focus-visible {
+  background: rgba(212, 175, 55, 0.12);
 }
 
 .fighters--compact {

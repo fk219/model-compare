@@ -6,8 +6,8 @@ const Equalizer = () => (
   </span>
 )
 
-const Corner = ({ name, tone, text, done, judging }) => {
-  const state = text ? (done ? "Ready" : "Streaming") : judging ? "Waiting" : "Drafting"
+const Corner = ({ name, tone, text, done, judging, waking }) => {
+  const state = text ? (done ? "Ready" : "Streaming") : waking ? "Waiting" : judging ? "Waiting" : "Drafting"
 
   return (
     <div className={`live-corner live-corner--${tone}`}>
@@ -30,6 +30,7 @@ const Corner = ({ name, tone, text, done, judging }) => {
 
 const LiveBout = ({ problem, modelA, modelB, live }) => {
   const judging = live?.phase === "judging"
+  const waking = live?.phase === "waking"
 
   return (
     <section
@@ -41,16 +42,24 @@ const LiveBout = ({ problem, modelA, modelB, live }) => {
     >
       <div className="live-bout__top">
         <span className="on-air">
-          <span className="live-dot" aria-hidden="true" />
-          On air
+          <span className={`live-dot${waking ? " live-dot--waiting" : ""}`} aria-hidden="true" />
+          {waking ? "Starting up" : "On air"}
         </span>
         <span className="live-bout__label">
-          {judging ? "Judges are scoring" : "Bout in progress"}
+          {waking
+            ? "Waking the arena"
+            : judging
+              ? "Judges are scoring"
+              : "Bout in progress"}
         </span>
       </div>
 
       <h2 className="live-bout__title">
-        {judging ? "The judges are reading both answers" : "Models are battling"}
+        {waking
+          ? "The arena is starting up"
+          : judging
+            ? "The judges are reading both answers"
+            : "Models are battling"}
       </h2>
 
       {problem ? <p className="live-bout__prompt">“{problem}”</p> : null}
@@ -62,6 +71,7 @@ const LiveBout = ({ problem, modelA, modelB, live }) => {
           text={live?.a ?? ""}
           done={Boolean(live?.doneA)}
           judging={judging}
+          waking={waking}
         />
 
         <span className="live-bout__vs" aria-hidden="true">
@@ -74,13 +84,16 @@ const LiveBout = ({ problem, modelA, modelB, live }) => {
           text={live?.b ?? ""}
           done={Boolean(live?.doneB)}
           judging={judging}
+          waking={waking}
         />
       </div>
 
       <p className="live-bout__foot">
-        {judging
-          ? "Both answers are in. A judge is scoring this bout."
-          : "Answers stream in as each model writes. A judge scores them when both finish."}
+        {waking
+          ? "The free tier sleeps when idle. Your prompt is queued and the bout starts as soon as the arena wakes."
+          : judging
+            ? "Both answers are in. A judge is scoring this bout."
+            : "Answers stream in as each model writes. A judge scores them when both finish."}
       </p>
     </section>
   )
