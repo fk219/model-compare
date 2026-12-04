@@ -1,4 +1,5 @@
 import { createApp } from "./src/app.js"
+import { startPricingRefresh } from "./src/ai/pricing.js"
 import { createBattleStore } from "./src/data/index.js"
 
 const PORT = process.env.PORT || 3000
@@ -11,6 +12,7 @@ if (fallbackReason) {
     console.log(`Battle store: ${store.kind}`)
 }
 
+startPricingRefresh()
 const app = createApp({ store })
 
 const server = app.listen(PORT, () => {

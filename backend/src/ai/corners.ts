@@ -4,6 +4,7 @@ import { extractUsage } from "../lib/telemetry.js"
 import type { CallMetrics } from "../arena/types.js"
 import type { ArenaModel } from "./models.js"
 import { createOpenRouterModel, getFallbackFighters } from "./models.ai.js"
+import { withEstimatedCost } from "./pricing.js"
 import { mockAnswer } from "./mock.js"
 
 export type CornerRun = {
@@ -66,7 +67,11 @@ export const runCorner = async (
 
     return {
         text,
-        metrics: toMetrics(model, prompt, text, value, latencyMs, attempts),
+        metrics: await withEstimatedCost(
+            toMetrics(model, prompt, text, value, latencyMs, attempts),
+            model.id,
+            mode,
+        ),
     }
 }
 

@@ -12,6 +12,7 @@ import { judgeAnswers } from "./judge.runner.js"
 import { streamMockAnswer } from "./mock.js"
 import type { ModelPair } from "./models.js"
 import { createOpenRouterModel, getFallbackFighters, isOpenRouterEnabled } from "./models.ai.js"
+import { withEstimatedCost } from "./pricing.js"
 
 export const currentArenaMode = (): ArenaMode => {
     if (isMockMode()) return "mock"
@@ -160,9 +161,10 @@ const streamCorner = async (
         latencyMs: Math.round(performance.now() - started),
         attempts: 1,
     }
-    hooks.onCornerDone?.(corner, metrics)
+    const pricedMetrics = await withEstimatedCost(metrics, model.id, mode)
+    hooks.onCornerDone?.(corner, pricedMetrics)
 
-    return { text: result.text, metrics }
+    return { text: result.text, metrics: pricedMetrics }
 }
 
 /**

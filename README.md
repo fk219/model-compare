@@ -54,7 +54,7 @@ The OpenRouter path asks for structured output through a zod schema. If the judg
 
 - Provider calls retry on 429, 5xx and network errors with exponential backoff and jitter.
 - A per-provider circuit breaker opens after five consecutive failures for thirty seconds; while open, the API returns 503 or an SSE `error` event instead of hammering the provider.
-- Per-call latency, attempts, input/output tokens and cost (when the provider reports it) are recorded. Estimated tokens are marked as estimated.
+- Per-call latency, attempts, input/output tokens and cost. Provider-reported cost wins; when it is missing, the API estimates from OpenRouter's public per-token price list and marks unknown models as `null`.
 - `/health/ready` pings MongoDB and reports `degraded: true` when the API is running on the memory fallback.
 - `/api/metrics` exposes uptime, mode, store, cache size, breaker states and p50/p95 bout latency.
 - Every response carries a request id and one structured log line.
@@ -287,8 +287,9 @@ Unknown model IDs are not an error. They resolve to the default pair.
 
 ```bash
 cd backend
-npm test                     # 43 tests: prompt, cache, catalog, judge, retry, telemetry, store, routes, SSE
+npm test                     # 46 tests: prompt, cache, pricing, catalog, judge, retry, telemetry, store, routes, SSE
 npm run typecheck            # tsc --noEmit
+npm run load:test            # cached-path load test (2,000 requests)
 
 cd ../frontend
 npm run build                # production build
@@ -297,6 +298,10 @@ npm run test:e2e             # 2 Playwright tests against a mock API
 ```
 
 The API tests do not call an external model provider. Playwright starts the API with `ARENA_MOCK=1` and Vite on port 5172, then checks streamed tokens, the scorecard, the global card, and that prompt text is absent from the public card.
+
+## Performance
+
+The cached battle path was measured at **p50 21.44 ms, p95 37.79 ms, p99 69.72 ms** over 2,000 requests at concurrency 25, or **1,031 req/s**. The harness warms one battle, disables rate limiting locally, and asserts that every measured response is `cached: true`. Full method and raw numbers: [`docs/performance.md`](docs/performance.md).
 
 ## Deployment
 

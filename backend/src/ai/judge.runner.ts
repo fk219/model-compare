@@ -22,6 +22,7 @@ import {
 import { mockVerdict } from "./mock.js"
 import { JUDGE_MODEL_ID, findModel } from "./models.js"
 import { createOpenRouterJudge, getFallbackJudge } from "./models.ai.js"
+import { withEstimatedCost } from "./pricing.js"
 
 export type JudgeRun = {
     result: JudgeResult
@@ -164,18 +165,22 @@ export const judgeAnswers = async (
 
         return {
             result,
-            metrics: {
-                ...extractUsage(
-                    value.message,
-                    buildJudgePrompt(input),
-                    JSON.stringify(value.verdict),
-                ),
-                modelId: identity.id,
-                label: identity.label,
-                provider: identity.provider,
-                latencyMs: Math.round(latencyMs),
-                attempts,
-            },
+            metrics: await withEstimatedCost(
+                {
+                    ...extractUsage(
+                        value.message,
+                        buildJudgePrompt(input),
+                        JSON.stringify(value.verdict),
+                    ),
+                    modelId: identity.id,
+                    label: identity.label,
+                    provider: identity.provider,
+                    latencyMs: Math.round(latencyMs),
+                    attempts,
+                },
+                identity.id,
+                mode,
+            ),
         }
     }
 
@@ -190,13 +195,17 @@ export const judgeAnswers = async (
 
     return {
         result,
-        metrics: {
-            ...extractUsage(null, estimatePrompt(input), JSON.stringify(value)),
-            modelId: identity.id,
-            label: identity.label,
-            provider: identity.provider,
-            latencyMs: Math.round(latencyMs),
-            attempts,
-        },
+        metrics: await withEstimatedCost(
+            {
+                ...extractUsage(null, estimatePrompt(input), JSON.stringify(value)),
+                modelId: identity.id,
+                label: identity.label,
+                provider: identity.provider,
+                latencyMs: Math.round(latencyMs),
+                attempts,
+            },
+            identity.id,
+            mode,
+        ),
     }
 }
