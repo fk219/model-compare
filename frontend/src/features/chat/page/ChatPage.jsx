@@ -253,7 +253,7 @@ const ArenaPage = () => {
           await pingArena({ signal: controller.signal })
           awake = true
           break
-        } catch (requestError) {
+        } catch {
           if (controller.signal.aborted) return
           await sleep(3_000)
         }
