@@ -163,8 +163,9 @@ paths:
                   cache:
                     type: object
                     properties:
+                      kind: { type: string, enum: [memory, mongodb] }
                       entries: { type: integer }
-                      maxEntries: { type: integer }
+                      maxEntries: { type: integer, nullable: true }
                       ttlMs: { type: integer }
                   circuits:
                     type: array

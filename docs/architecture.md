@@ -18,9 +18,9 @@ React client (Vercel)
   v
 Express API (Render)
   |-- helmet, CORS allowlist, 16 KB JSON cap
-  |-- per-IP limits: 6/min and 40/hour per battle route
+  |-- per-IP limits: 6/min and 40/hour, Mongo-backed when available
   |-- request id + one log line per response
-  |-- LRU/TTL response cache (100 entries, 30 min)
+  |-- shared TTL response cache (MongoDB, 30 min; process LRU fallback)
   |-- 60 s timeout guard on the JSON route
   v
 Arena orchestrator
@@ -47,6 +47,10 @@ Battle record
 | `backend/src/lib/telemetry.ts` | Provider usage extraction and marked token estimate |
 | `backend/src/data/mongoStore.ts` | Durable store, indexes, TTL, aggregation |
 | `backend/src/data/memoryStore.ts` | Same interface without durability |
+| `backend/src/data/mongoCache.ts` | Shared MongoDB TTL response cache |
+| `backend/src/data/mongoRateLimitStore.ts` | Atomic shared per-IP counters |
+| `backend/src/data/shared.ts` | Selects shared or process-local cache and limits |
+| `backend/src/arena/cache.ts` | Cached battle shape and cache contract |
 | `backend/src/arena/types.ts` | Shared battle, metric, leaderboard types |
 | `frontend/src/features/chat/services/chat.api.js` | JSON and SSE clients |
 | `frontend/src/features/chat/components/LeaderboardPanel.jsx` | Global card and recent bouts |
@@ -102,9 +106,15 @@ The streaming path can only retry before the first token reaches the client. A m
 
 A heartbeat comment is written every 15 seconds. The client parses frames manually, resolves on `done`, and falls back to the JSON route if the stream breaks. The server persists only after both corners and the judge finish; a client disconnect before that point skips the write.
 
-## Cache
+## Cache and rate limits
 
-The response cache is process-local and keyed by prompt, model pair, and mode. A cache hit returns the original `battleId` and does not create a second record. This keeps repeated bouts out of the leaderboard.
+The response cache is keyed by prompt, model pair, and mode. With MongoDB configured it lives in the `battle_cache` collection; the cache key is SHA-256 hashed before it becomes a Mongo `_id`, so prompt text is not stored in the keyspace. Reads filter on `expiresAt`, and a TTL index removes expired documents. A second instance sees the same cache immediately, and a restart does not cold-start it. A cache hit returns the original `battleId` and does not create a second record, which keeps repeated bouts out of the leaderboard. There is no LRU cap on the shared cache; the 30-minute TTL is the bound.
+
+Without MongoDB, the API uses `MemoryBattleCache`, a 100-entry LRU with the same 30-minute TTL. Tests and local development run this path.
+
+The per-IP minute and hour counters use `MongoRateLimitStore` when MongoDB is available. Each increment is one atomic pipeline update, so concurrent instances cannot overwrite each other's counts. A TTL index removes counters when their window closes. If the store throws, the limiter fails open and logs; a database outage should not stop the arena from answering.
+
+Both paths share the same async cache contract in `src/arena/cache.ts`, so the routes do not branch on the active implementation.
 
 ## Failure behaviour
 
@@ -112,6 +122,8 @@ The response cache is process-local and keyed by prompt, model pair, and mode. A
 |---|---|
 | MongoDB unreachable at boot | API starts with the memory store and reports `degraded: true` |
 | MongoDB write fails | The bout still returns to the client with `persisted: false` |
+| Shared cache read/write fails | The bout runs without the cache; the error is logged |
+| Shared rate-limit store fails | The limiter fails open and logs; the request continues |
 | Provider 429 / 5xx | Retried, then the breaker records the failure |
 | Breaker open | 503 on JSON, `error` event on SSE |
 | Bout over 60 s | 504 on JSON; streaming stays bounded by the provider stream |
@@ -120,7 +132,7 @@ The response cache is process-local and keyed by prompt, model pair, and mode. A
 ## Limits
 
 - Mock providers exist only when `ARENA_MOCK=1` and `NODE_ENV` is not `production`.
-- Rate limits and the cache are per process and reset on deploy.
+- With MongoDB, the cache and limits are shared across instances; without it they are per process and reset on deploy.
 - The free Render instance can cold start; the 60-second budget starts at the API, not the browser.
 - Public share links are URL-carried and unrelated to the database.
 - The judge is fixed per mode. It is not a benchmark, and a bout can use the judge model as a fighter.

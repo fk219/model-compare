@@ -8,9 +8,10 @@ import { buildModelsResponse, resolveModelPair } from "./ai/models.js"
 import { JUDGE_MODEL_ID } from "./ai/models.js"
 import { createBattleRecord } from "./arena/record.js"
 import type { ArenaMode, BattleRecord, BattleRun } from "./arena/types.js"
+import type { BattleCache, CachedBattle } from "./arena/cache.js"
 import type { BattleStore } from "./data/store.js"
-import { LruTtlCache } from "./lib/lruCache.js"
-import { createInvokeLimiter } from "./lib/rateLimit.js"
+import { MemoryBattleCache } from "./data/memoryCache.js"
+import { createInvokeLimiter, INVOKE_LIMITS } from "./lib/rateLimit.js"
 import { buildBattleCacheKey, validatePrompt } from "./lib/prompt.js"
 import {
     CircuitOpenError,
@@ -19,15 +20,9 @@ import {
 } from "./lib/resilience.js"
 import { SseChannel } from "./lib/sse.js"
 import { UpstreamTimeoutError, withTimeout } from "./lib/timeout.js"
+import type { Store } from "express-rate-limit"
 
 const INVOKE_TIMEOUT_MS = 60_000
-const CACHE_MAX_ENTRIES = 100
-const CACHE_TTL_MS = 30 * 60 * 1000
-
-type CachedBattle = BattleRun & {
-    battleId: string
-    persisted: boolean
-}
 
 export type AppDependencies = {
     store: BattleStore
@@ -39,7 +34,11 @@ export type AppDependencies = {
         hooks: ArenaStreamHooks,
     ) => Promise<BattleRun>
     enableRateLimit?: boolean
-    cache?: LruTtlCache<CachedBattle>
+    cache?: BattleCache
+    rateLimitStores?: {
+        minute?: Store
+        hour?: Store
+    }
     registry?: CircuitBreakerRegistry
 }
 
@@ -66,6 +65,27 @@ const persist = async (store: BattleStore, record: BattleRecord): Promise<boolea
         // A database hiccup must not throw away a finished bout.
         console.error(`Could not persist battle ${record.battleId}:`, error)
         return false
+    }
+}
+
+const readCachedBattle = async (
+    cache: BattleCache,
+    key: string,
+): Promise<CachedBattle | undefined> => {
+    try {
+        return await cache.get(key)
+    } catch (error) {
+        // A cache outage must not take the arena down; run the bout instead.
+        console.error("Response cache read failed:", error)
+        return undefined
+    }
+}
+
+const rememberBattle = async (cache: BattleCache, key: string, value: CachedBattle) => {
+    try {
+        await cache.set(key, value)
+    } catch (error) {
+        console.error("Response cache write failed:", error)
     }
 }
 
@@ -114,14 +134,26 @@ export const createApp = (dependencies: AppDependencies) => {
         stream = (prompt, pair, mode, hooks) =>
             streamArena(prompt, pair, mode, hooks, dependencies.registry),
         enableRateLimit = true,
-        cache = new LruTtlCache<CachedBattle>(CACHE_MAX_ENTRIES, CACHE_TTL_MS),
+        cache = new MemoryBattleCache(),
+        rateLimitStores,
         registry = circuitRegistry,
     } = dependencies
 
     const app = express()
 
     const limiterChain = enableRateLimit
-        ? [createInvokeLimiter(60 * 1000, 6), createInvokeLimiter(60 * 60 * 1000, 40)]
+        ? [
+              createInvokeLimiter(
+                  INVOKE_LIMITS.minute.windowMs,
+                  INVOKE_LIMITS.minute.limit,
+                  rateLimitStores?.minute,
+              ),
+              createInvokeLimiter(
+                  INVOKE_LIMITS.hour.windowMs,
+                  INVOKE_LIMITS.hour.limit,
+                  rateLimitStores?.hour,
+              ),
+          ]
         : []
 
     app.set("trust proxy", 1)
@@ -211,7 +243,8 @@ export const createApp = (dependencies: AppDependencies) => {
                 store: store.kind,
                 judgeModel: currentArenaMode() === "openrouter" ? JUDGE_MODEL_ID : "groq",
                 cache: {
-                    entries: cache.size,
+                    kind: cache.kind,
+                    entries: await cache.size(),
                     maxEntries: cache.maxEntries,
                     ttlMs: cache.ttlMs,
                 },
@@ -242,7 +275,7 @@ export const createApp = (dependencies: AppDependencies) => {
         const pair = resolveModelPair(body.modelA, body.modelB)
         const mode = currentArenaMode()
         const cacheKey = `${buildBattleCacheKey(prompt, pair.modelA.id, pair.modelB.id)}::${mode}`
-        const cached = cache.get(cacheKey)
+        const cached = await readCachedBattle(cache, cacheKey)
 
         if (cached) {
             return response.status(200).json({
@@ -267,7 +300,7 @@ export const createApp = (dependencies: AppDependencies) => {
             })
             const persisted = await persist(store, record)
 
-            cache.set(cacheKey, {
+            await rememberBattle(cache, cacheKey, {
                 ...runResult,
                 battleId: record.battleId,
                 persisted,
@@ -308,7 +341,7 @@ export const createApp = (dependencies: AppDependencies) => {
         const pair = resolveModelPair(body.modelA, body.modelB)
         const mode = currentArenaMode()
         const cacheKey = `${buildBattleCacheKey(prompt, pair.modelA.id, pair.modelB.id)}::${mode}`
-        const cached = cache.get(cacheKey)
+        const cached = await readCachedBattle(cache, cacheKey)
         const channel = new SseChannel(response)
 
         channel.send("start", {
@@ -352,7 +385,7 @@ export const createApp = (dependencies: AppDependencies) => {
             record.battleId = battleId
             const persisted = await persist(store, record)
 
-            cache.set(cacheKey, {
+            await rememberBattle(cache, cacheKey, {
                 ...run,
                 battleId: record.battleId,
                 persisted,

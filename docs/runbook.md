@@ -30,8 +30,9 @@ The default API is `http://localhost:3000`; the web app is `http://localhost:517
 | `OPENROUTER_APP_TITLE` | No | Attribution title |
 | `COHERE_API_KEY` | Fallback | Red corner when OpenRouter is off |
 | `GROQ_API_KEY` | Fallback | Blue corner and fallback judge |
-| `MONGODB_URI` | Deployed | Battle persistence; memory store when absent |
+| `MONGODB_URI` | Deployed | Battle persistence, shared cache and rate limits; memory fallback when absent |
 | `MONGODB_DB` | No | Database name, default `modelcompare` |
+| `TEST_MONGODB_URI` | Tests | Enables the shared cache and rate-limit integration tests |
 | `CORS_ORIGINS` | No | Comma-separated allowlist |
 | `VITE_API_URL` | No | Frontend API origin |
 | `ARENA_MOCK` | Tests only | `1` enables deterministic mock providers outside production |
@@ -48,7 +49,7 @@ curl http://localhost:3000/api/metrics
 
 `/health` is liveness. `/health/ready` pings the store and returns 200 with `database: "up"`, or 200 with `database: "memory"` and `degraded: true` when no URI is configured. A configured MongoDB that cannot be reached at boot falls back to memory; the API stays up.
 
-`/api/metrics` reports uptime, mode, store, judge model, cache size, breaker states, and battle summary percentiles.
+`/api/metrics` reports uptime, mode, store, judge model, cache kind and size, breaker states, and battle summary percentiles. The cache is MongoDB-backed when the store is MongoDB; `maxEntries` is `null` for the shared TTL cache and a number for the process LRU fallback.
 
 ## Run the tests
 
@@ -58,7 +59,7 @@ npm test
 npm run typecheck
 ```
 
-The suite covers prompt validation, cache, catalog, judge parsing, retry/breaker behaviour, usage extraction, leaderboard aggregation, invocation persistence, cache hits, readiness, and the SSE event sequence. It does not call a provider.
+The suite covers prompt validation, cache, shared rate limits, catalog, judge parsing, retry/breaker behaviour, usage extraction, leaderboard aggregation, invocation persistence, cache hits, readiness, and the SSE event sequence. It does not call a provider. The five shared-cache/rate-limit tests need `TEST_MONGODB_URI`; without it they are reported as skipped. CI runs a MongoDB service and sets that variable.
 
 ```bash
 cd frontend

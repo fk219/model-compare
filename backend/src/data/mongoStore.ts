@@ -315,4 +315,8 @@ export class MongoBattleStore implements BattleStore {
     get databaseName(): string {
         return this.db.databaseName
     }
+
+    get database(): Db {
+        return this.db
+    }
 }

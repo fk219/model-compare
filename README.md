@@ -48,7 +48,7 @@ The OpenRouter path asks for structured output through a zod schema. If the judg
 - `GET /api/leaderboard` aggregates wins, losses, ties, win rate, average score, average latency and tokens per model.
 - `GET /api/battles` returns recent bout metadata without prompts or answers.
 - The **Global card** panel shows standings, totals and the latest bouts. It labels whether it is reading the persistent store or the in-memory fallback.
-- A repeated prompt and pair is served from the process cache and does not create a second record or double-count the leaderboard.
+- A repeated prompt and pair is served from the shared MongoDB response cache, so another instance or a restart still sees it. Without MongoDB the process cache is used. A cache hit does not create a second record or double-count the leaderboard.
 
 **Resilience and operations**
 
@@ -74,8 +74,8 @@ The OpenRouter path asks for structured output through a zod schema. If the judg
 - Responsive from 320 px up, with visible focus states and `prefers-reduced-motion` support.
 - `Enter` sends; `Shift` + `Enter` adds a line.
 - Prompt cap of 2,000 characters, enforced on client and server.
-- Per-IP limits of 6 requests per minute and 40 per hour.
-- A 60-second upstream timeout, a 16 KB JSON body cap, and a 100-entry in-memory cache with a 30-minute TTL keyed by trimmed prompt, fighter pair and mode.
+- Per-IP limits of 6 requests per minute and 40 per hour, enforced through MongoDB when the shared store is active so the windows hold across API instances.
+- A 60-second upstream timeout, a 16 KB JSON body cap, and a 30-minute response cache keyed by trimmed prompt, fighter pair and mode. MongoDB is the shared cache; without it the API falls back to a 100-entry process LRU.
 - `helmet` headers, CORS restricted to the production app plus localhost, and duplicate-pair resolution on the server.
 
 ## Judge evaluation
@@ -121,14 +121,14 @@ Without `OPENROUTER_API_KEY`, the arena ignores the requested pair and fights wi
 | Streaming | Server-sent events over POST | Token events, corner completion, judge phase, done |
 | Resilience | Custom retry and circuit breaker | Bounded provider retries and fast failure while a provider cools down |
 | Validation | zod v4 | Structured judge output and defensive JSON fallback parsing |
-| Caching and limits | Custom LRU/TTL cache, `express-rate-limit` | Response reuse and per-IP minute/hour limits |
+| Caching and limits | MongoDB TTL cache, Mongo-backed `express-rate-limit` store | Shared response reuse and per-IP minute/hour limits across API instances, with process-local fallbacks |
 | Hardening | `helmet`, CORS allowlist, compression | Headers, origin checks and a 16 KB body cap |
-| Tests | Node test runner, Playwright | 43 API/logic tests, browser E2E, Docker smoke test |
+| Tests | Node test runner, Playwright | 51 API/logic tests, browser E2E, Docker smoke test |
 | Hosting | Vercel, Render | Static web app and API service |
 
 ## Architecture
 
-The React client runs on Vercel and calls the Render API directly. Express resolves the requested pair against the curated catalog, validates the prompt, checks the in-memory cache and runs the battle inside a 60-second timeout. The orchestrator launches both model calls in parallel with retry and breaker protection; the judge runs after both answers return. A finished bout is written to MongoDB and the cache, then returned. A cached battle is returned without a provider call and marked `cached: true`.
+The React client runs on Vercel and calls the Render API directly. Express resolves the requested pair against the curated catalog, validates the prompt, checks the shared cache and runs the battle inside a 60-second timeout. The orchestrator launches both model calls in parallel with retry and breaker protection; the judge runs after both answers return. A finished bout is written to MongoDB and the cache, then returned. A cached battle is returned without a provider call and marked `cached: true`.
 
 The streaming route uses the same orchestration but consumes each provider's token stream, emitting `start`, `token`, `corner`, `judge` and `done` events. The client renders the tokens as they arrive. A failed stream falls back to the JSON route.
 
@@ -140,9 +140,9 @@ React client (Vercel)
       v
 Express API (Render)
       |-- helmet, CORS, JSON cap, request id
-      |-- per-IP limits: 6/min, 40/hour
+      |-- per-IP limits: 6/min, 40/hour (Mongo-backed when available)
       |-- prompt validation: 2,000 characters
-      |-- LRU cache: 100 entries, 30 min
+      |-- shared TTL cache: 30 min (process LRU fallback)
       |-- 60 s timeout guard
       v
 Battle orchestrator
@@ -174,13 +174,19 @@ backend/
   src/lib/resilience.ts         Retry policy and circuit breaker
   src/lib/telemetry.ts          Usage extraction and token estimates
   src/lib/sse.ts                SSE channel with heartbeat
-  src/lib/lruCache.ts           100-entry / 30-minute cache
-  src/lib/prompt.ts             2,000-character validation and cache keys
-  src/lib/rateLimit.ts          Per-IP minute and hour limiters
-  scripts/seed-battles.ts       Real curated bouts for the global card
-  scripts/evaluate-judge.ts     Swapped-position judge evaluation
-  scripts/e2e-server.ts         Mock API for Playwright
-  src/**/*.test.ts              43 tests for logic, store and routes
+  src/arena/cache.ts           Cached battle and shared cache contract
+  src/data/mongoCache.ts       MongoDB TTL response cache
+  src/data/memoryCache.ts      Process LRU cache for tests and fallback
+  src/data/mongoRateLimitStore.ts  Shared per-IP counters
+  src/data/shared.ts           Chooses shared or process-local dependencies
+  src/lib/lruCache.ts          Bounded LRU used by the memory cache
+  src/lib/prompt.ts            2,000-character validation and cache keys
+  src/lib/rateLimit.ts         Per-IP minute and hour limiters
+  scripts/seed-battles.ts      Real curated bouts for the global card
+  scripts/evaluate-judge.ts    Swapped-position judge evaluation
+  scripts/load-shared.ts       Shared-cache load harness
+  scripts/e2e-server.ts        Mock API for Playwright
+  src/**/*.test.ts             51 tests for logic, cache, store, routes and SSE
   Dockerfile                    Runtime image
 frontend/
   src/app/App.jsx               Arena, privacy and terms path guard
@@ -269,7 +275,7 @@ No account is required to use the UI. A battle needs a provider key on the API; 
 }
 ```
 
-The response contains `battleId`, `persisted`, `cached`, `result` and `metrics`. `result` has `model_1`, `model_2`, `solution_1`, `solution_2` and a `judge` object with both scores, both feedback strings and `winner` (`solution_1`, `solution_2` or `tie`). `cached: true` means the in-memory cache answered and no model call was made.
+The response contains `battleId`, `persisted`, `cached`, `result` and `metrics`. `result` has `model_1`, `model_2`, `solution_1`, `solution_2` and a `judge` object with both scores, both feedback strings and `winner` (`solution_1`, `solution_2` or `tie`). `cached: true` means the shared cache answered and no model call was made.
 
 `POST /api/battle/stream` returns `text/event-stream`. Events are `start`, `token`, `corner`, `judge`, `done` and `error`; every data line is JSON. A cached bout emits `start` then `done`. The full contract is in [`docs/openapi.yaml`](docs/openapi.yaml).
 
@@ -287,9 +293,10 @@ Unknown model IDs are not an error. They resolve to the default pair.
 
 ```bash
 cd backend
-npm test                     # 46 tests: prompt, cache, pricing, catalog, judge, retry, telemetry, store, routes, SSE
+npm test                     # 51 tests: prompt, cache, rate limits, pricing, catalog, judge, retry, telemetry, store, routes, SSE
 npm run typecheck            # tsc --noEmit
-npm run load:test            # cached-path load test (2,000 requests)
+npm run load:test            # process-cache load test (2,000 requests)
+npm run load:shared          # MongoDB shared-cache load test (300 requests; needs MONGODB_URI)
 
 cd ../frontend
 npm run build                # production build
@@ -299,9 +306,13 @@ npm run test:e2e             # 2 Playwright tests against a mock API
 
 The API tests do not call an external model provider. Playwright starts the API with `ARENA_MOCK=1` and Vite on port 5172, then checks streamed tokens, the scorecard, the global card, and that prompt text is absent from the public card.
 
+Set `TEST_MONGODB_URI` to run the five shared cache and rate-limit integration tests against MongoDB. Without it those tests are skipped; CI provides a `mongo:7` service.
+
 ## Performance
 
-The cached battle path was measured at **p50 21.44 ms, p95 37.79 ms, p99 69.72 ms** over 2,000 requests at concurrency 25, or **1,031 req/s**. The harness warms one battle, disables rate limiting locally, and asserts that every measured response is `cached: true`. Full method and raw numbers: [`docs/performance.md`](docs/performance.md).
+The cached path has two profiles. The process fallback was measured at **p50 21.44 ms, p95 37.79 ms, p99 69.72 ms** over 2,000 requests at concurrency 25, or **1,031 req/s**. The shared MongoDB cache was measured at **p50 55.36 ms, p95 390.11 ms, p99 574.22 ms** over 300 requests at concurrency 10, or **95.8 req/s**, against Atlas from a local client. The shared figure includes the database round trip and is a rough operating point, not a promise for every region.
+
+Both harnesses warm one battle, disable rate limiting locally, and assert that every measured response is `cached: true`. The shared harness writes to a disposable database and drops it afterwards. Full method and raw numbers: [`docs/performance.md`](docs/performance.md).
 
 ## Deployment
 
@@ -322,7 +333,7 @@ The cached battle path was measured at **p50 21.44 ms, p95 37.79 ms, p99 69.72 m
 - The judge is fixed per mode. It is not selectable, and a bout can use that model as both Fighter A and the judge.
 - Cost is only recorded when the provider returns it. The app does not guess prices; absence of cost is shown as no cost.
 - Token counts are estimated and marked when the provider returns no usage metadata. The fallback judge is always estimated.
-- The response cache and rate limits are process-local and in memory. They reset on restart, are not shared across instances, and can return a 30-minute-old result for the same prompt and pair.
+- The response cache and rate limits are shared through MongoDB when it is configured, so they survive a restart and hold across instances. Without MongoDB they fall back to process-local memory and reset on restart. The shared cache can still return a 30-minute-old result for the same prompt and pair.
 - The 60-second timeout stops the client waiting but does not cancel model calls already in flight.
 - Fallback mode ignores the requested pair and labels the result Cohere and Groq.
 - The endpoint is public and unauthenticated; abuse protection is the per-IP limit.

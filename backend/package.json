@@ -4,13 +4,14 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "tsx --test src/lib/prompt.test.ts src/lib/lruCache.test.ts src/lib/resilience.test.ts src/lib/telemetry.test.ts src/ai/models.test.ts src/ai/pricing.test.ts src/ai/judge.test.ts src/data/aggregate.test.ts src/app.test.ts",
+    "test": "tsx --test src/lib/prompt.test.ts src/lib/lruCache.test.ts src/lib/resilience.test.ts src/lib/telemetry.test.ts src/ai/models.test.ts src/ai/pricing.test.ts src/ai/judge.test.ts src/data/aggregate.test.ts src/data/mongoShared.test.ts src/app.test.ts",
     "start": "tsx server.ts",
     "dev": "tsx watch server.ts",
     "start:e2e": "tsx scripts/e2e-server.ts",
     "seed": "tsx scripts/seed-battles.ts",
     "eval:judge": "tsx scripts/evaluate-judge.ts",
     "load:test": "tsx scripts/load-cached.ts",
+    "load:shared": "tsx scripts/load-shared.ts",
     "typecheck": "tsc --noEmit"
   },
   "keywords": [],
