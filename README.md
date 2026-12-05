@@ -333,7 +333,7 @@ Both harnesses warm one battle, disable rate limiting locally, and assert that e
 - The judge is fixed per mode. It is not selectable, and a bout can use that model as both Fighter A and the judge.
 - Cost is only recorded when the provider returns it. The app does not guess prices; absence of cost is shown as no cost.
 - Token counts are estimated and marked when the provider returns no usage metadata. The fallback judge is always estimated.
-- The response cache and rate limits are shared through MongoDB when it is configured, so they survive a restart and hold across instances. Without MongoDB they fall back to process-local memory and reset on restart. The shared cache can still return a 30-minute-old result for the same prompt and pair.
+- The response cache and rate limits are shared through MongoDB when it is configured, so they survive a restart and hold across instances. Without MongoDB they fall back to process-local memory and reset on restart. The shared cache can still return a 30-minute-old result for the same prompt and pair. It is not a distributed lock: two instances that miss the same key at the same moment can both run the bout before either writes it.
 - The 60-second timeout stops the client waiting but does not cancel model calls already in flight.
 - Fallback mode ignores the requested pair and labels the result Cohere and Groq.
 - The endpoint is public and unauthenticated; abuse protection is the per-IP limit.

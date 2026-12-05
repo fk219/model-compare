@@ -133,6 +133,7 @@ Both paths share the same async cache contract in `src/arena/cache.ts`, so the r
 
 - Mock providers exist only when `ARENA_MOCK=1` and `NODE_ENV` is not `production`.
 - With MongoDB, the cache and limits are shared across instances; without it they are per process and reset on deploy.
+- The shared cache is not a distributed lock. Concurrent misses on different instances can run the same bout twice before one of them writes the cache.
 - The free Render instance can cold start; the 60-second budget starts at the API, not the browser.
 - Public share links are URL-carried and unrelated to the database.
 - The judge is fixed per mode. It is not a benchmark, and a bout can use the judge model as a fighter.
