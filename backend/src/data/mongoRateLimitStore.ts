@@ -45,32 +45,44 @@ export class MongoRateLimitStore implements Store {
         this.windowMs = options.windowMs
     }
 
+    private update(key: string, now: Date, resetAt: Date, upsert: boolean) {
+        return this.collection.findOneAndUpdate(
+            { _id: key },
+            [
+                {
+                    $set: {
+                        totalHits: {
+                            $cond: [
+                                { $gt: ["$resetAt", now] },
+                                { $add: [{ $ifNull: ["$totalHits", 0] }, 1] },
+                                1,
+                            ],
+                        },
+                        resetAt: {
+                            $cond: [{ $gt: ["$resetAt", now] }, "$resetAt", resetAt],
+                        },
+                        updatedAt: now,
+                    },
+                },
+            ],
+            { upsert, returnDocument: "after" },
+        )
+    }
+
     async increment(key: string): Promise<{ totalHits: number; resetTime: Date }> {
         const now = new Date()
         const fallbackReset = new Date(now.getTime() + this.windowMs)
 
         try {
-            const document = await this.collection.findOneAndUpdate(
-                { _id: key },
-                [
-                    {
-                        $set: {
-                            totalHits: {
-                                $cond: [
-                                    { $gt: ["$resetAt", now] },
-                                    { $add: [{ $ifNull: ["$totalHits", 0] }, 1] },
-                                    1,
-                                ],
-                            },
-                            resetAt: {
-                                $cond: [{ $gt: ["$resetAt", now] }, "$resetAt", fallbackReset],
-                            },
-                            updatedAt: now,
-                        },
-                    },
-                ],
-                { upsert: true, returnDocument: "after" },
-            )
+            let document: { totalHits: number; resetAt: Date } | null | undefined
+            try {
+                document = await this.update(key, now, fallbackReset, true)
+            } catch (error) {
+                // Two first requests for a new client can race the upsert. The
+                // loser updates the document the winner inserted.
+                if ((error as { code?: number }).code !== 11000) throw error
+                document = await this.update(key, now, fallbackReset, false)
+            }
 
             return {
                 totalHits: document?.totalHits ?? 1,
