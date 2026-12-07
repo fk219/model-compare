@@ -1,0 +1,14 @@
+flowchart LR
+  W[React arena] -->|/api/invoke| API[Express API]
+  API --> V[Validate prompt<br/>2,000 char cap]
+  API --> CACHE[(Response cache<br/>Mongo shared / LRU)]
+  API --> A[Fighter A provider]
+  API --> B[Fighter B provider]
+  API --> J[Judge model<br/>structured output]
+  A --> CB[Circuit breaker + retry]
+  B --> CB
+  J --> CB
+  API --> REC[(Battle records<br/>MongoDB)]
+  API --> LB[Leaderboard aggregator]
+  API --> M[/api/metrics<br/>p50 p95 cache breaker/]
+  W -->|SSE| ST[/api/battle/stream/]

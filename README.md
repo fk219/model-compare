@@ -8,6 +8,14 @@
 
 ModelCompare is a head-to-head arena for language models. Two chosen models answer the same prompt in parallel, then a fixed judge scores both answers out of ten and explains each score. The winner is derived from those scores. Finished bouts are stored so a global card can show standings across visitors, and the answers stream in token by token while the bout runs. Part of [Furqan Khan's portfolio](https://furqankhan.dev).
 
+## Review this project
+
+- [Case study](docs/case-study.md): the judge-as-separate-role design, provider resilience, and trade-offs.
+- [Architecture](docs/architecture.svg): arena, cache, providers, circuit breakers, and the read models.
+- [90-second walkthrough](docs/walkthrough.md): the exact arena path and what to say.
+- [Security and performance pass](docs/security-performance.md): rate limits, prompt caps, circuit breakers, and metrics.
+- [CI](https://github.com/fk219/model-compare/actions/workflows/ci.yml): 51 API tests plus web Playwright flows.
+
 **Live:** https://modelcompare.furqankhan.dev · **Source:** https://github.com/fk219/model-compare · **Case study:** https://furqankhan.dev
 
 ![ModelCompare arena](docs/preview.png)
