@@ -59,3 +59,7 @@ The API sleeps on the free tier. The client pings `/health` with a 90-second wak
 cd backend && npm test
 cd frontend && npm run build && npm run lint
 ```
+
+## Live LCP check
+
+Measured on the live site at 1440x900, warm: LCP 1.88 s - inside the 2.5 s threshold.
