@@ -1,0 +1,118 @@
+<template>
+  <script src="https://cdn.jsdelivr.net/npm/gsap@3/dist/gsap.min.js"></script>
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+      background: #0c0e12;
+      font-family: "Inter", sans-serif;
+      color: #edeae3;
+      overflow: hidden;
+    }
+    .s2-kicker {
+      position: absolute;
+      top: 72px;
+      left: 120px;
+      font-family: "Space Mono", monospace;
+      font-size: 28px;
+      letter-spacing: 0.28em;
+      text-transform: uppercase;
+      color: rgba(237, 234, 227, 0.55);
+    }
+    .s2-card {
+      position: absolute;
+      top: 260px;
+      width: 780px;
+      border: 1px solid #262b34;
+      border-radius: 16px;
+      background: #14171d;
+      padding: 40px 46px;
+    }
+    .s2-card--a { left: 120px; border-top: 4px solid #5b8cff; }
+    .s2-card--b { right: 120px; border-top: 4px solid #ff5147; }
+    .s2-corner {
+      font-family: "Space Mono", monospace;
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+    }
+    .s2-corner--a { color: #5b8cff; }
+    .s2-corner--b { color: #ff5147; }
+    .s2-model {
+      font-family: "Outfit", sans-serif;
+      font-size: 34px;
+      font-weight: 600;
+      margin-top: 10px;
+    }
+    .s2-bar {
+      height: 14px;
+      border-radius: 7px;
+      background: #191d25;
+      margin-top: 26px;
+      overflow: hidden;
+    }
+    .s2-bar-fill {
+      height: 100%;
+      width: 0%;
+      border-radius: 7px;
+    }
+    .s2-bar--a .s2-bar-fill { background: #5b8cff; }
+    .s2-bar--b .s2-bar-fill { background: #ff5147; }
+    .s2-prompt {
+      position: absolute;
+      left: 120px;
+      top: 170px;
+      font-family: "Space Mono", monospace;
+      font-size: 22px;
+      color: #959aa3;
+    }
+  </style>
+
+  <div id="root" data-composition-id="s2" data-width="1920" data-height="1080">
+    <div id="s2-kicker-clip" class="clip" data-start="0.05" data-duration="3.35" data-track-index="1">
+      <p id="s2-kicker" class="s2-kicker">The stream · token by token</p>
+    </div>
+    <div id="s2-prompt-clip" class="clip" data-start="0.1" data-duration="3.3" data-track-index="2">
+      <p id="s2-prompt" class="s2-prompt">"Explain event loops to a backend engineer."</p>
+    </div>
+
+    <div id="s2-card-a-clip" class="clip" data-start="0.25" data-duration="3.15" data-track-index="3">
+      <div id="s2-card-a" class="s2-card s2-card--a">
+        <span class="s2-corner s2-corner--a">Corner A</span>
+        <p class="s2-model">gpt-4o</p>
+        <div class="s2-bar s2-bar--a"><span id="s2-fill-a" class="s2-bar-fill"></span></div>
+      </div>
+    </div>
+
+    <div id="s2-card-b-clip" class="clip" data-start="0.45" data-duration="2.95" data-track-index="4">
+      <div id="s2-card-b" class="s2-card s2-card--b">
+        <span class="s2-corner s2-corner--b">Corner B</span>
+        <p class="s2-model">deepseek-chat</p>
+        <div class="s2-bar s2-bar--b"><span id="s2-fill-b" class="s2-bar-fill"></span></div>
+      </div>
+    </div>
+
+    <!-- SFX: stream ticks -->
+    <audio id="s2-tick1" data-start="1.1" data-duration="0.06" data-track-index="8" data-volume="0.35" src="assets/sfx/tick-soft.ogg"></audio>
+    <audio id="s2-tick2" data-start="1.5" data-duration="0.06" data-track-index="8" data-volume="0.35" src="assets/sfx/tick-soft.ogg"></audio>
+    <audio id="s2-tick3" data-start="1.9" data-duration="0.06" data-track-index="8" data-volume="0.35" src="assets/sfx/tick-soft.ogg"></audio>
+  </div>
+
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    tl.fromTo("#s2-kicker", { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: 0.4, ease: "power3.out" }, 0.05);
+    tl.fromTo("#s2-prompt", { opacity: 0 }, { opacity: 1, duration: 0.4 }, 0.1);
+    tl.fromTo("#s2-card-a", { opacity: 0, x: -60 }, { opacity: 1, x: 0, duration: 0.5, ease: "power4.out" }, 0.25);
+    tl.fromTo("#s2-card-b", { opacity: 0, x: 60 }, { opacity: 1, x: 0, duration: 0.5, ease: "power4.out" }, 0.45);
+
+    // token-stream bars: fill left → right in three pushes
+    tl.fromTo("#s2-fill-a", { width: "0%" }, { width: "38%", duration: 0.45, ease: "power2.out" }, 1.0);
+    tl.fromTo("#s2-fill-b", { width: "0%" }, { width: "30%", duration: 0.45, ease: "power2.out" }, 1.15);
+    tl.fromTo("#s2-fill-a", { width: "38%" }, { width: "72%", duration: 0.45, ease: "power2.out" }, 1.5);
+    tl.fromTo("#s2-fill-b", { width: "30%" }, { width: "66%", duration: 0.45, ease: "power2.out" }, 1.65);
+    tl.fromTo("#s2-fill-a", { width: "72%" }, { width: "100%", duration: 0.45, ease: "power2.out" }, 2.0);
+    tl.fromTo("#s2-fill-b", { width: "66%" }, { width: "100%", duration: 0.45, ease: "power2.out" }, 2.15);
+    window.__timelines["s2"] = tl;
+  </script>
+</template>

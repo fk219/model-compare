@@ -1,0 +1,95 @@
+<template>
+  <script src="https://cdn.jsdelivr.net/npm/gsap@3/dist/gsap.min.js"></script>
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+      background: #0c0e12;
+      font-family: "Inter", sans-serif;
+      color: #edeae3;
+      overflow: hidden;
+    }
+    .s5-name {
+      position: absolute;
+      left: 110px;
+      top: 350px;
+      font-family: "Outfit", sans-serif;
+      font-weight: 700;
+      font-size: 150px;
+      line-height: 1;
+      letter-spacing: -0.02em;
+    }
+    .s5-dot {
+      position: absolute;
+      left: 700px;
+      top: 452px;
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: #d8a73c;
+    }
+    .s5-tag {
+      position: absolute;
+      left: 118px;
+      top: 560px;
+      font-family: "Space Mono", monospace;
+      font-size: 40px;
+      color: #959aa3;
+    }
+    .s5-links {
+      position: absolute;
+      left: 120px;
+      top: 700px;
+      font-family: "Space Mono", monospace;
+      font-size: 28px;
+      color: rgba(237, 234, 227, 0.55);
+    }
+  </style>
+
+  <div id="root" data-composition-id="s5" data-width="1920" data-height="1080">
+    <div id="s5-name-clip" class="clip" data-start="0.2" data-duration="3.0" data-track-index="2">
+      <h1 id="s5-name" class="s5-name">ModelCompare</h1>
+    </div>
+    <div id="s5-dot-clip" class="clip" data-start="0.9" data-duration="2.3" data-track-index="2">
+      <span id="s5-dot" class="s5-dot" data-layout-ignore></span>
+    </div>
+    <div id="s5-tag-clip" class="clip" data-start="1.1" data-duration="2.1" data-track-index="2">
+      <p id="s5-tag" class="s5-tag">Pick two. A third judge keeps score.</p>
+    </div>
+    <div id="s5-links-clip" class="clip" data-start="1.7" data-duration="1.5" data-track-index="2">
+      <p id="s5-links" class="s5-links">modelcompare.furqankhan.dev · Judge fixed · Winner derived</p>
+    </div>
+
+    <!-- SFX -->
+    <audio id="s5-land" data-start="0.35" data-duration="0.12" data-track-index="8" data-volume="0.5" src="assets/sfx/logo-land.ogg"></audio>
+  </div>
+
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    tl.fromTo(
+      "#s5-name",
+      { opacity: 0, filter: "blur(12px)", y: 22 },
+      { opacity: 1, filter: "blur(0px)", y: 0, duration: 0.6, ease: "power4.out" },
+      0.2
+    );
+    tl.fromTo(
+      "#s5-dot",
+      { opacity: 0, scale: 0.4 },
+      { opacity: 1, scale: 1, duration: 0.4, ease: "back.out(2.2)" },
+      0.9
+    );
+    tl.fromTo(
+      "#s5-tag",
+      { opacity: 0, y: 16 },
+      { opacity: 1, y: 0, duration: 0.5, ease: "power3.out" },
+      1.1
+    );
+    tl.fromTo(
+      "#s5-links",
+      { opacity: 0, y: 12 },
+      { opacity: 1, y: 0, duration: 0.45, ease: "power3.out" },
+      1.7
+    );
+    window.__timelines["s5"] = tl;
+  </script>
+</template>

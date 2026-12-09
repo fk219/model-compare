@@ -1,0 +1,1 @@
+﻿ModelCompare: pick two models, same prompt, and a fixed judge scores both corners 0-10. The winner is derived from the scores - never invented.

@@ -1,0 +1,124 @@
+<template>
+  <script src="https://cdn.jsdelivr.net/npm/gsap@3/dist/gsap.min.js"></script>
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+      background: #0c0e12;
+      font-family: "Inter", sans-serif;
+      color: #edeae3;
+      overflow: hidden;
+    }
+    .s3-judge {
+      position: absolute;
+      left: 640px;
+      top: 130px;
+      width: 640px;
+      border: 1px solid #d8a73c;
+      border-radius: 14px;
+      background: #191d25;
+      padding: 24px 40px;
+      text-align: center;
+    }
+    .s3-judge-role {
+      font-family: "Space Mono", monospace;
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: 0.22em;
+      color: #d8a73c;
+    }
+    .s3-judge-model {
+      font-size: 19px;
+      color: #959aa3;
+      margin-top: 6px;
+    }
+    .s3-score {
+      position: absolute;
+      top: 380px;
+      width: 700px;
+      border: 1px solid #262b34;
+      border-radius: 16px;
+      background: #14171d;
+      padding: 38px 46px;
+    }
+    .s3-score--a { left: 120px; border-top: 4px solid #5b8cff; }
+    .s3-score--b { right: 120px; border-top: 4px solid #ff5147; }
+    .s3-corner {
+      font-family: "Space Mono", monospace;
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+    }
+    .s3-corner--a { color: #5b8cff; }
+    .s3-corner--b { color: #ff5147; }
+    .s3-value {
+      font-family: "Outfit", sans-serif;
+      font-size: 96px;
+      font-weight: 700;
+      line-height: 1;
+      margin-top: 12px;
+    }
+    .s3-score--a .s3-value { color: #5b8cff; }
+    .s3-score--b .s3-value { color: #ff5147; }
+    .s3-reason {
+      font-size: 22px;
+      color: #959aa3;
+      margin-top: 16px;
+      line-height: 1.45;
+    }
+  </style>
+
+  <div id="root" data-composition-id="s3" data-width="1920" data-height="1080">
+    <div id="s3-judge-clip" class="clip" data-start="0.1" data-duration="4.3" data-track-index="1">
+      <div id="s3-judge" class="s3-judge">
+        <p class="s3-judge-role">JUDGE · FIXED</p>
+        <p class="s3-judge-model">gpt-4o-mini · structured output · same for every bout</p>
+      </div>
+    </div>
+
+    <div id="s3-score-a-clip" class="clip" data-start="0.85" data-duration="3.55" data-track-index="2">
+      <div id="s3-score-a" class="s3-score s3-score--a" style="opacity: 0">
+        <span class="s3-corner s3-corner--a">Corner A</span>
+        <p class="s3-value">8.5<span style="font-size: 40px; color: #959aa3;">/10</span></p>
+        <p class="s3-reason">"Concrete analogy to message queues; correct edge cases."</p>
+      </div>
+    </div>
+
+    <div id="s3-score-b-clip" class="clip" data-start="1.45" data-duration="2.95" data-track-index="3">
+      <div id="s3-score-b" class="s3-score s3-score--b" style="opacity: 0">
+        <span class="s3-corner s3-corner--b">Corner B</span>
+        <p class="s3-value">7.2<span style="font-size: 40px; color: #959aa3;">/10</span></p>
+        <p class="s3-reason">"Accurate, but thinner on the task queue detail."</p>
+      </div>
+    </div>
+
+    <!-- SFX: flip ticks -->
+    <audio id="s3-flip-a" data-start="0.9" data-duration="0.06" data-track-index="8" data-volume="0.55" src="assets/sfx/flip.ogg"></audio>
+    <audio id="s3-flip-b" data-start="1.5" data-duration="0.06" data-track-index="8" data-volume="0.55" src="assets/sfx/flip.ogg"></audio>
+  </div>
+
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    tl.fromTo(
+      "#s3-judge",
+      { opacity: 0, y: -24 },
+      { opacity: 1, y: 0, duration: 0.5, ease: "power4.out" },
+      0.1
+    );
+    // beat-locked: scorecard flips
+    tl.fromTo(
+      "#s3-score-a",
+      { opacity: 0, y: 34, rotateX: -12 },
+      { opacity: 1, y: 0, rotateX: 0, duration: 0.5, ease: "power3.out" },
+      0.9
+    );
+    tl.fromTo(
+      "#s3-score-b",
+      { opacity: 0, y: 34, rotateX: -12 },
+      { opacity: 1, y: 0, rotateX: 0, duration: 0.5, ease: "power3.out" },
+      1.5
+    );
+    window.__timelines["s3"] = tl;
+  </script>
+</template>

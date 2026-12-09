@@ -1,0 +1,93 @@
+<template>
+  <script src="https://cdn.jsdelivr.net/npm/gsap@3/dist/gsap.min.js"></script>
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+      background: #0c0e12;
+      font-family: "Inter", sans-serif;
+      color: #edeae3;
+      overflow: hidden;
+    }
+    .s1-seam {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 50%;
+      opacity: 0;
+    }
+    .s1-seam--a { left: 0; background: linear-gradient(90deg, rgba(91, 140, 255, 0.14), transparent 70%); }
+    .s1-seam--b { right: 0; background: linear-gradient(270deg, rgba(255, 81, 71, 0.14), transparent 70%); }
+    .s1-line {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 3px;
+      background: #262b34;
+    }
+    .s1-kicker {
+      position: absolute;
+      top: 72px;
+      left: 120px;
+      font-family: "Space Mono", monospace;
+      font-size: 28px;
+      letter-spacing: 0.3em;
+      text-transform: uppercase;
+      color: rgba(237, 234, 227, 0.55);
+    }
+    .s1-word {
+      position: absolute;
+      left: 110px;
+      top: 330px;
+      font-family: "Outfit", "Inter", sans-serif;
+      font-weight: 700;
+      font-size: 170px;
+      line-height: 1.05;
+      color: #edeae3;
+    }
+    .s1-two {
+      position: absolute;
+      left: 116px;
+      top: 520px;
+      font-family: "Outfit", "Inter", sans-serif;
+      font-weight: 700;
+      font-size: 130px;
+      line-height: 1;
+    }
+    .s1-two .a { color: #5b8cff; }
+    .s1-two .b { color: #ff5147; }
+  </style>
+
+  <div id="root" data-composition-id="s1" data-width="1920" data-height="1080">
+    <div id="s1-seam-clip" class="clip" data-start="0.9" data-duration="2.5" data-track-index="2">
+      <span id="s1-seam-a" class="s1-seam s1-seam--a" data-layout-ignore></span>
+      <span id="s1-seam-b" class="s1-seam s1-seam--b" data-layout-ignore></span>
+      <span id="s1-line" class="s1-line" data-layout-ignore></span>
+    </div>
+    <div id="s1-kicker-clip" class="clip" data-start="0.05" data-duration="3.35" data-track-index="2">
+      <p id="s1-kicker" class="s1-kicker">ModelCompare · The arena</p>
+    </div>
+    <div id="s1-word-clip" class="clip" data-start="0.15" data-duration="3.25" data-track-index="2">
+      <h1 id="s1-word" class="s1-word">One prompt.</h1>
+    </div>
+    <div id="s1-two-clip" class="clip" data-start="1.3" data-duration="2.1" data-track-index="2">
+      <p id="s1-two" class="s1-two"><span class="a">Two</span> <span class="b">corners.</span></p>
+    </div>
+
+    <!-- SFX: two seam draws -->
+    <audio id="s1-seama" data-start="0.95" data-duration="0.06" data-track-index="8" data-volume="0.4" src="assets/sfx/tick-soft.ogg"></audio>
+    <audio id="s1-seamb" data-start="1.2" data-duration="0.06" data-track-index="8" data-volume="0.4" src="assets/sfx/tick-soft.ogg"></audio>
+  </div>
+
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    tl.fromTo("#s1-kicker", { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: 0.45, ease: "power3.out" }, 0.05);
+    tl.fromTo("#s1-word", { opacity: 0, x: -40 }, { opacity: 1, x: 0, duration: 0.55, ease: "power4.out" }, 0.15);
+    tl.fromTo("#s1-seam-a", { opacity: 0, x: -80 }, { opacity: 1, x: 0, duration: 0.5, ease: "power3.out" }, 0.95);
+    tl.fromTo("#s1-seam-b", { opacity: 0, x: 80 }, { opacity: 1, x: 0, duration: 0.5, ease: "power3.out" }, 1.2);
+    tl.fromTo("#s1-line", { opacity: 0, scaleY: 0 }, { opacity: 1, scaleY: 1, duration: 0.45, ease: "power3.out" }, 1.3);
+    tl.fromTo("#s1-two", { opacity: 0, y: 24 }, { opacity: 1, y: 0, duration: 0.55, ease: "power4.out" }, 1.3);
+    tl.to(["#s1-word-clip", "#s1-two-clip", "#s1-kicker-clip", "#s1-seam-clip"], { opacity: 0, duration: 0.3, ease: "power2.in" }, 3.0);
+    window.__timelines["s1"] = tl;
+  </script>
+</template>

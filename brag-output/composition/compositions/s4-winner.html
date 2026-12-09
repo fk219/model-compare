@@ -1,0 +1,85 @@
+<template>
+  <script src="https://cdn.jsdelivr.net/npm/gsap@3/dist/gsap.min.js"></script>
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+      background: #0c0e12;
+      font-family: "Inter", sans-serif;
+      color: #edeae3;
+      overflow: hidden;
+    }
+    .s4-banner {
+      position: absolute;
+      left: 410px;
+      top: 330px;
+      width: 1100px;
+      border-radius: 16px;
+      background: #5b8cff;
+      color: #0c0e12;
+      padding: 44px 60px;
+      text-align: center;
+    }
+    .s4-banner-role {
+      font-family: "Space Mono", monospace;
+      font-size: 22px;
+      font-weight: 700;
+      letter-spacing: 0.24em;
+      text-transform: uppercase;
+      opacity: 0.8;
+    }
+    .s4-banner-name {
+      font-family: "Outfit", sans-serif;
+      font-size: 74px;
+      font-weight: 700;
+      margin-top: 10px;
+    }
+    .s4-sub {
+      position: absolute;
+      left: 410px;
+      top: 590px;
+      width: 1100px;
+      text-align: center;
+      font-family: "Space Mono", monospace;
+      font-size: 26px;
+      color: #959aa3;
+    }
+    .s4-sub strong {
+      color: #edeae3;
+      font-weight: 700;
+    }
+  </style>
+
+  <div id="root" data-composition-id="s4" data-width="1920" data-height="1080">
+    <div id="s4-banner-clip" class="clip" data-start="0.1" data-duration="3.1" data-track-index="1">
+      <div id="s4-banner" class="s4-banner">
+        <p class="s4-banner-role">Winner · derived from the scores</p>
+        <p class="s4-banner-name">Corner A — 8.5</p>
+      </div>
+    </div>
+    <div id="s4-sub-clip" class="clip" data-start="0.9" data-duration="2.3" data-track-index="2">
+      <p id="s4-sub" class="s4-sub"><strong>Derived from the scores</strong> — never invented by the judge.</p>
+    </div>
+
+    <!-- SFX: banner landing -->
+    <audio id="s4-land" data-start="0.15" data-duration="0.12" data-track-index="8" data-volume="0.55" src="assets/sfx/logo-land.ogg"></audio>
+  </div>
+
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    tl.fromTo(
+      "#s4-banner",
+      { opacity: 0, scale: 0.9, y: 20 },
+      { opacity: 1, scale: 1, y: 0, duration: 0.55, ease: "power4.out" },
+      0.1
+    );
+    tl.fromTo(
+      "#s4-sub",
+      { opacity: 0, y: 16 },
+      { opacity: 1, y: 0, duration: 0.45, ease: "power3.out" },
+      0.9
+    );
+    tl.to(["#s4-banner-clip", "#s4-sub-clip"], { opacity: 0, duration: 0.28, ease: "power2.in" }, 2.85);
+    window.__timelines["s4"] = tl;
+  </script>
+</template>
